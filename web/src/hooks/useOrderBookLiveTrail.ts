@@ -8,9 +8,20 @@ import type {
 import {
   ORDER_BOOK_RECORD_DURATION_MS,
   buildOrderBookRecordingSample,
-  orderBookChangeFingerprint,
+  orderBookSampleTrailKey,
+  orderBookTrailAppendKey,
   trimOrderBookLiveTrail,
 } from "../utils/orderBookRecording";
+import {
+  loadOrderBookSession,
+  patchOrderBookSession,
+  samplesBelongToSymbol,
+} from "../utils/orderBookSessionCache";
+
+function lastTrailKey(samples: OrderBookRecordingSample[]): string | null {
+  const last = samples[samples.length - 1];
+  return last ? orderBookSampleTrailKey(last) : null;
+}
 
 /**
  * Always-on rolling trail for the live graph. Appends about once a second while
@@ -21,14 +32,17 @@ export function useOrderBookLiveTrail(
   interval: OrderBookRecordInterval,
   symbol: string | null,
 ): OrderBookRecordingSample[] {
-  const [samples, setSamples] = useState<OrderBookRecordingSample[]>([]);
+  const [samples, setSamples] = useState<OrderBookRecordingSample[]>(
+    () => loadOrderBookSession(symbol).liveSamples,
+  );
   const intervalRef = useRef(interval);
-  const lastAppendKeyRef = useRef<string | null>(null);
+  const lastAppendKeyRef = useRef<string | null>(lastTrailKey(samples));
   intervalRef.current = interval;
 
   useEffect(() => {
-    lastAppendKeyRef.current = null;
-    setSamples([]);
+    const cached = loadOrderBookSession(symbol).liveSamples;
+    lastAppendKeyRef.current = lastTrailKey(cached);
+    setSamples(cached);
   }, [symbol]);
 
   useEffect(() => {
@@ -43,7 +57,7 @@ export function useOrderBookLiveTrail(
     }
 
     const now = Date.now();
-    const key = `${orderBookChangeFingerprint(snapshot)}@${Math.floor(now / 1000)}`;
+    const key = orderBookTrailAppendKey(snapshot, now);
     if (lastAppendKeyRef.current === key) {
       return;
     }
@@ -62,6 +76,13 @@ export function useOrderBookLiveTrail(
       ),
     );
   }, [snapshot, symbol]);
+
+  useEffect(() => {
+    if (!symbol || !samplesBelongToSymbol(samples, symbol)) {
+      return;
+    }
+    patchOrderBookSession(symbol, { liveSamples: samples });
+  }, [symbol, samples]);
 
   return samples;
 }

@@ -122,37 +122,54 @@ describe("orderBookRecording", () => {
     expect(xml).not.toContain("Max BID Qty");
   });
 
-  it("trims the live trail to the selected window and keeps the latest tick", () => {
-    const first = buildOrderBookRecordingSample(
-      snapshot,
-      "1m",
-      new Date("2026-11-25T06:00:00.000Z"),
+  it("trims a dense live trail to the selected window", () => {
+    const samples = Array.from({ length: 70 }, (_, index) =>
+      buildOrderBookRecordingSample(
+        { ...snapshot, lastPrice: 150 + index },
+        "1m",
+        new Date(Date.parse("2026-11-25T06:00:00.000Z") + index * 1_000),
+      ),
     );
-    const second = buildOrderBookRecordingSample(
-      { ...snapshot, lastPrice: 150.44 },
-      "1m",
-      new Date("2026-11-25T06:00:20.000Z"),
+    const trimmed = trimOrderBookLiveTrail(
+      samples,
+      60_000,
+      Date.parse("2026-11-25T06:01:10.000Z"),
+      100,
     );
-    const latest = buildOrderBookRecordingSample(
-      { ...snapshot, lastPrice: 150.5 },
+    expect(trimmed).toHaveLength(60);
+    expect(trimmed[0]?.snapshot.lastPrice).toBe(160);
+    expect(trimmed[59]?.snapshot.lastPrice).toBe(219);
+  });
+
+  it("keeps ticks across a hidden-tab timer gap instead of collapsing the trail", () => {
+    const beforeGap = Array.from({ length: 30 }, (_, index) =>
+      buildOrderBookRecordingSample(
+        { ...snapshot, lastPrice: 150 + index },
+        "1m",
+        new Date(Date.parse("2026-11-25T06:00:00.000Z") + index * 1_000),
+      ),
+    );
+    const afterReturn = buildOrderBookRecordingSample(
+      { ...snapshot, lastPrice: 180.5 },
       "1m",
-      new Date("2026-11-25T06:02:00.000Z"),
+      new Date("2026-11-25T06:06:00.000Z"),
+    );
+    const nextTick = buildOrderBookRecordingSample(
+      { ...snapshot, lastPrice: 180.6 },
+      "1m",
+      new Date("2026-11-25T06:06:01.000Z"),
     );
 
     const trimmed = trimOrderBookLiveTrail(
-      [first, second],
+      [...beforeGap, afterReturn, nextTick],
       60_000,
-      Date.parse("2026-11-25T06:01:10.000Z"),
+      Date.parse("2026-11-25T06:06:01.000Z"),
     );
-    expect(trimmed).toEqual([second]);
-
-    const stale = trimOrderBookLiveTrail(
-      [first, second, latest],
-      60_000,
-      Date.parse("2026-11-25T06:05:00.000Z"),
-    );
-    expect(stale).toHaveLength(1);
-    expect(stale[0]?.snapshot.lastPrice).toBe(150.5);
+    expect(trimmed).toHaveLength(30);
+    expect(trimmed[0]?.snapshot.lastPrice).toBe(152);
+    expect(trimmed[27]?.snapshot.lastPrice).toBe(179);
+    expect(trimmed[28]?.snapshot.lastPrice).toBe(180.5);
+    expect(trimmed[29]?.snapshot.lastPrice).toBe(180.6);
   });
 
   it("keeps only the last 30 live-graph instances", () => {

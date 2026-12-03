@@ -54,20 +54,30 @@ export function getChartTheme(isDark: boolean): DeepPartial<ChartOptions> {
 /** @deprecated Use getChartTheme(isDark) instead */
 export const chartTheme = getChartTheme(false);
 
+/** Ignore collapsed layouts (display:none / hidden tab) so charts keep their size. */
+export const MIN_CHART_WIDTH_PX = 10;
+
 export function observeResize(
   container: HTMLElement,
   onResize: (width: number, height: number) => void,
 ): () => void {
+  const applySize = (width: number, height: number) => {
+    if (width < MIN_CHART_WIDTH_PX) {
+      return;
+    }
+    onResize(width, height);
+  };
+
   const observer = new ResizeObserver((entries) => {
     const entry = entries[0];
     if (!entry) {
       return;
     }
-    onResize(entry.contentRect.width, entry.contentRect.height);
+    applySize(entry.contentRect.width, entry.contentRect.height);
   });
 
   observer.observe(container);
-  onResize(container.clientWidth, container.clientHeight);
+  applySize(container.clientWidth, container.clientHeight);
 
   return () => observer.disconnect();
 }

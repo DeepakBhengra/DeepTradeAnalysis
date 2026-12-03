@@ -1,7 +1,8 @@
 import { act, renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { OrderBookSnapshot } from "../types/orderBook";
+import { clearOrderBookSessionMemory } from "../utils/orderBookSessionCache";
 import { useOrderBookTouchReport } from "./useOrderBookTouchReport";
 
 const snapshot: OrderBookSnapshot = {
@@ -29,8 +30,15 @@ const snapshot: OrderBookSnapshot = {
 };
 
 describe("useOrderBookTouchReport", () => {
+  beforeEach(() => {
+    clearOrderBookSessionMemory();
+    sessionStorage.clear();
+  });
+
   afterEach(() => {
     vi.useRealTimers();
+    clearOrderBookSessionMemory();
+    sessionStorage.clear();
   });
 
   it("accumulates live touch instances without Start recording", async () => {
@@ -81,5 +89,28 @@ describe("useOrderBookTouchReport", () => {
       await Promise.resolve();
     });
     expect(result.current.events).toHaveLength(0);
+  });
+
+  it("restores touch events after the hook remounts", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-27T07:16:41.000Z"));
+
+    const first = renderHook(() =>
+      useOrderBookTouchReport({ ...snapshot, lastPrice: 147.69 }, "PNB"),
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(first.result.current.events).toHaveLength(1);
+    first.unmount();
+
+    const second = renderHook(() =>
+      useOrderBookTouchReport({ ...snapshot, lastPrice: 147.69 }, "PNB"),
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(second.result.current.events).toHaveLength(1);
+    expect(second.result.current.events[0]?.touched).toBe("highest_bid");
   });
 });

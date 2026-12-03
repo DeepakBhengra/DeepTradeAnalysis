@@ -112,6 +112,21 @@ describe("analyzeFiveMinuteOrderBook", () => {
     expect(analysis.afterBid.waiting).toBe(1);
   });
 
+  it("keeps the 5-min window after a hidden-tab clock jump", () => {
+    const samples = [
+      sample(book({ lastPrice: 147.69 }), "2026-12-03T04:10:00.000Z"),
+      sample(book({ lastPrice: 147.7 }), "2026-12-03T04:10:01.000Z"),
+      sample(book({ lastPrice: 147.71 }), "2026-12-03T04:16:00.000Z"),
+    ];
+    const analysis = analyzeFiveMinuteOrderBook(
+      samples,
+      Date.parse("2026-12-03T04:16:00.000Z"),
+    );
+    expect(analysis.tickCount).toBe(3);
+    expect(analysis.startPrice).toBe(147.69);
+    expect(analysis.endPrice).toBe(147.71);
+  });
+
   it("builds a workbook with peaks, touches, and up/down", () => {
     const samples = [
       sample(book({ lastPrice: 147.69 }), "2026-12-03T04:10:00.000Z"),

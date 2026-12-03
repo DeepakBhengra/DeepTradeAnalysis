@@ -2,7 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { OrderBookSnapshot, OrderBookTouchEvent } from "../types/orderBook";
 import {
-  EMPTY_ORDER_BOOK_TOUCH_REPORT,
+  loadOrderBookSession,
+  patchOrderBookSession,
+  snapshotBelongsToSymbol,
+} from "../utils/orderBookSessionCache";
+import {
   downloadOrderBookTouchReportXls,
   reduceOrderBookTouchReport,
 } from "../utils/orderBookTouchReport";
@@ -14,10 +18,10 @@ export function useOrderBookTouchReport(
   events: OrderBookTouchEvent[];
   download: () => void;
 } {
-  const [state, setState] = useState(EMPTY_ORDER_BOOK_TOUCH_REPORT);
+  const [state, setState] = useState(() => loadOrderBookSession(symbol).touchState);
 
   useEffect(() => {
-    setState(EMPTY_ORDER_BOOK_TOUCH_REPORT);
+    setState(loadOrderBookSession(symbol).touchState);
   }, [symbol]);
 
   useEffect(() => {
@@ -26,6 +30,13 @@ export function useOrderBookTouchReport(
     }
     setState((prev) => reduceOrderBookTouchReport(prev, snapshot, new Date()));
   }, [snapshot, symbol]);
+
+  useEffect(() => {
+    if (!symbol || !snapshotBelongsToSymbol(snapshot, symbol)) {
+      return;
+    }
+    patchOrderBookSession(symbol, { touchState: state });
+  }, [symbol, snapshot, state]);
 
   const download = useCallback(() => {
     downloadOrderBookTouchReportXls(state.events);

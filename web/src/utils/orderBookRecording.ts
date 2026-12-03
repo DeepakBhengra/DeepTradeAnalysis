@@ -26,26 +26,71 @@ export const ORDER_BOOK_RECORD_INTERVAL_MS = ORDER_BOOK_RECORD_DURATION_MS;
 /** How many highest-bid / highest-offer ticks the live graph keeps on screen. */
 export const ORDER_BOOK_GRAPH_MAX_INSTANCES = 30;
 
-/** Drop live-graph ticks older than the window or past the 30-instance cap. */
+/** Treat a pause longer than this as a hidden-tab / frozen-timer gap. */
+export const ORDER_BOOK_TRAIL_IDLE_GAP_MS = 4_000;
+
+function sampleTimeMs(sample: OrderBookRecordingSample): number {
+  const ts = Date.parse(sample.recordedAtIso);
+  return Number.isFinite(ts) ? ts : Number.NaN;
+}
+
+export function orderBookTrailAppendKey(
+  snapshot: OrderBookSnapshot,
+  atMs: number,
+): string {
+  return `${orderBookChangeFingerprint(snapshot)}@${Math.floor(atMs / 1000)}`;
+}
+
+export function orderBookSampleTrailKey(sample: OrderBookRecordingSample): string {
+  return orderBookTrailAppendKey(
+    sample.snapshot,
+    sampleTimeMs(sample) || 0,
+  );
+}
+
+/**
+ * Keep the newest ticks whose *recording* time spans the window. Gaps from a
+ * hidden tab (frozen timers) are skipped so the graph and 5-min analysis do
+ * not collapse when you come back.
+ */
 export function trimOrderBookLiveTrail(
   samples: OrderBookRecordingSample[],
   windowMs: number,
   nowMs: number = Date.now(),
   maxInstances: number = ORDER_BOOK_GRAPH_MAX_INSTANCES,
 ): OrderBookRecordingSample[] {
+  void nowMs;
   if (samples.length === 0) {
     return samples;
   }
-  const cutoff = nowMs - windowMs;
-  const kept = samples.filter((sample) => {
-    const ts = Date.parse(sample.recordedAtIso);
-    return Number.isFinite(ts) && ts >= cutoff;
-  });
-  const byTime = kept.length > 0 ? kept : samples.slice(-1);
-  if (byTime.length <= maxInstances) {
-    return byTime;
+
+  const kept: OrderBookRecordingSample[] = [];
+  let elapsed = 0;
+
+  for (let index = samples.length - 1; index >= 0; index -= 1) {
+    kept.push(samples[index]);
+    if (kept.length >= maxInstances) {
+      break;
+    }
+    if (index === 0) {
+      break;
+    }
+    const newer = sampleTimeMs(samples[index]);
+    const older = sampleTimeMs(samples[index - 1]);
+    if (!Number.isFinite(newer) || !Number.isFinite(older)) {
+      continue;
+    }
+    const delta = newer - older;
+    if (delta >= 0 && delta < ORDER_BOOK_TRAIL_IDLE_GAP_MS) {
+      elapsed += delta;
+      if (elapsed >= windowMs) {
+        break;
+      }
+    }
   }
-  return byTime.slice(-maxInstances);
+
+  kept.reverse();
+  return kept;
 }
 
 function sideFingerprint(row: OrderBookSideRow): string {

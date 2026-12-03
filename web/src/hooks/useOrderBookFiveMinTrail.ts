@@ -9,8 +9,19 @@ import {
 } from "../utils/orderBookFiveMinAnalysis";
 import {
   buildOrderBookRecordingSample,
-  orderBookChangeFingerprint,
+  orderBookSampleTrailKey,
+  orderBookTrailAppendKey,
 } from "../utils/orderBookRecording";
+import {
+  loadOrderBookSession,
+  patchOrderBookSession,
+  samplesBelongToSymbol,
+} from "../utils/orderBookSessionCache";
+
+function lastTrailKey(samples: OrderBookRecordingSample[]): string | null {
+  const last = samples[samples.length - 1];
+  return last ? orderBookSampleTrailKey(last) : null;
+}
 
 export function useOrderBookFiveMinTrail(
   snapshot: OrderBookSnapshot | null,
@@ -20,12 +31,15 @@ export function useOrderBookFiveMinTrail(
   analysis: FiveMinOrderBookAnalysis;
   download: () => void;
 } {
-  const [samples, setSamples] = useState<OrderBookRecordingSample[]>([]);
-  const lastAppendKeyRef = useRef<string | null>(null);
+  const [samples, setSamples] = useState<OrderBookRecordingSample[]>(
+    () => loadOrderBookSession(symbol).fiveMinSamples,
+  );
+  const lastAppendKeyRef = useRef<string | null>(lastTrailKey(samples));
 
   useEffect(() => {
-    lastAppendKeyRef.current = null;
-    setSamples([]);
+    const cached = loadOrderBookSession(symbol).fiveMinSamples;
+    lastAppendKeyRef.current = lastTrailKey(cached);
+    setSamples(cached);
   }, [symbol]);
 
   useEffect(() => {
@@ -34,7 +48,7 @@ export function useOrderBookFiveMinTrail(
     }
 
     const now = Date.now();
-    const key = `${orderBookChangeFingerprint(snapshot)}@${Math.floor(now / 1000)}`;
+    const key = orderBookTrailAppendKey(snapshot, now);
     if (lastAppendKeyRef.current === key) {
       return;
     }
@@ -43,6 +57,13 @@ export function useOrderBookFiveMinTrail(
     const sample = buildOrderBookRecordingSample(snapshot, "5m", new Date(now));
     setSamples((prev) => trimFiveMinuteSamples([...prev, sample], now));
   }, [snapshot, symbol]);
+
+  useEffect(() => {
+    if (!symbol || !samplesBelongToSymbol(samples, symbol)) {
+      return;
+    }
+    patchOrderBookSession(symbol, { fiveMinSamples: samples });
+  }, [symbol, samples]);
 
   const analysis = analyzeFiveMinuteOrderBook(samples);
   const download = () => {

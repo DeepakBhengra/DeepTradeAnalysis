@@ -7,12 +7,25 @@ import {
   isLiveGraphDemoEnabled,
 } from "../utils/orderBookLiveDemo";
 import { ORDER_BOOK_RECORD_POLL_MS } from "../utils/orderBookRecording";
+import {
+  loadOrderBookSession,
+  patchOrderBookSession,
+  snapshotBelongsToSymbol,
+} from "../utils/orderBookSessionCache";
+
+function pageIsHidden(): boolean {
+  return typeof document !== "undefined" && document.visibilityState === "hidden";
+}
 
 export function useLiveOrderBook(symbol: string | null, enabled: boolean) {
-  const [data, setData] = useState<OrderBookSnapshot | null>(null);
+  const [data, setData] = useState<OrderBookSnapshot | null>(
+    () => loadOrderBookSession(symbol).snapshot,
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestIdRef = useRef(0);
+  const dataRef = useRef(data);
+  dataRef.current = data;
 
   const refresh = useCallback(async () => {
     if (!symbol || !enabled) {
@@ -41,8 +54,17 @@ export function useLiveOrderBook(symbol: string | null, enabled: boolean) {
   }, [symbol, enabled]);
 
   useEffect(() => {
-    setData(null);
+    setData(loadOrderBookSession(symbol).snapshot);
     setError(null);
+  }, [symbol]);
+
+  useEffect(() => {
+    if (symbol && data && snapshotBelongsToSymbol(data, symbol)) {
+      patchOrderBookSession(symbol, { snapshot: data });
+    }
+  }, [symbol, data]);
+
+  useEffect(() => {
     if (!symbol || !enabled) {
       setLoading(false);
       return;
@@ -51,6 +73,9 @@ export function useLiveOrderBook(symbol: string | null, enabled: boolean) {
     if (isLiveGraphDemoEnabled()) {
       let tick = 0;
       const emit = () => {
+        if (pageIsHidden()) {
+          return;
+        }
         tick += 1;
         setData(buildDemoOrderBookSnapshot(symbol, tick));
         setError(null);
@@ -58,21 +83,40 @@ export function useLiveOrderBook(symbol: string | null, enabled: boolean) {
       };
       emit();
       const timer = window.setInterval(emit, ORDER_BOOK_RECORD_POLL_MS);
+      const onVisibility = () => {
+        if (document.visibilityState === "visible") {
+          emit();
+        }
+      };
+      document.addEventListener("visibilitychange", onVisibility);
       return () => {
         requestIdRef.current += 1;
         window.clearInterval(timer);
+        document.removeEventListener("visibilitychange", onVisibility);
       };
     }
 
-    setLoading(true);
+    if (!dataRef.current) {
+      setLoading(true);
+    }
     void refresh();
-    const timer = setInterval(() => {
+    const timer = window.setInterval(() => {
+      if (pageIsHidden()) {
+        return;
+      }
       void refresh();
     }, ORDER_BOOK_RECORD_POLL_MS);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void refresh();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       requestIdRef.current += 1;
-      clearInterval(timer);
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [symbol, enabled, refresh]);
 
