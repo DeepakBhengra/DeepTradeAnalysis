@@ -1,4 +1,5 @@
 import { useLiveOrderBook } from "../hooks/useLiveOrderBook";
+import { useOrderBookFiveMinTrail } from "../hooks/useOrderBookFiveMinTrail";
 import { useOrderBookLiveTrail } from "../hooks/useOrderBookLiveTrail";
 import { useOrderBookRecorder } from "../hooks/useOrderBookRecorder";
 import { useOrderBookTouchReport } from "../hooks/useOrderBookTouchReport";
@@ -9,6 +10,12 @@ import {
   type OrderBookSnapshot,
   type OrderBookTouchEvent,
 } from "../types/orderBook";
+import {
+  directionFromChange,
+  formatMoveLabel,
+  type FiveMinOrderBookAnalysis,
+  type PriceMoveDirection,
+} from "../utils/orderBookFiveMinAnalysis";
 import { highestQuantityBid, highestQuantityOffer } from "../utils/orderBookGraph";
 import { formatTouchSideLabel } from "../utils/orderBookTouchReport";
 import { OrderBookRecordingChart } from "./OrderBookRecordingChart";
@@ -115,6 +122,170 @@ function formatPrice(value: number | null): string {
   return value == null || !Number.isFinite(value) ? "—" : value.toFixed(2);
 }
 
+function formatSignedChange(value: number | null): string {
+  if (value == null || !Number.isFinite(value)) {
+    return "—";
+  }
+  const abs = Math.abs(value).toFixed(2);
+  if (value > 0) {
+    return `+${abs}`;
+  }
+  if (value < 0) {
+    return `−${abs}`;
+  }
+  return "0.00";
+}
+
+function moveClass(direction: PriceMoveDirection): string {
+  if (direction === "up") {
+    return "text-kite-green";
+  }
+  if (direction === "down") {
+    return "text-kite-red";
+  }
+  return "text-kite-muted";
+}
+
+export function OrderBookFiveMinAnalysis({
+  analysis,
+}: {
+  analysis: FiveMinOrderBookAnalysis;
+}) {
+  const rows = [...analysis.touches].reverse();
+  return (
+    <div className="mt-3 border-t border-kite-border/60 pt-3">
+      <h3 className="m-0 mb-1 text-[10px] font-medium uppercase tracking-wide text-kite-muted">
+        5-min analysis · highest BID / OFFER
+      </h3>
+      <p className="m-0 mb-2 text-[10px] text-kite-muted">
+        Rolling 5 minutes of the fattest of 5 bids/offers. A touch is last price
+        meeting that level; Move is the next price that leaves it.
+      </p>
+      {analysis.tickCount === 0 ? (
+        <p className="m-0 text-xs text-kite-muted">
+          Collecting 5-minute ticks…
+        </p>
+      ) : (
+        <>
+          <div className="mb-2 grid gap-x-4 gap-y-1 text-[10px] tabular-nums sm:grid-cols-2">
+            <div>
+              Window {analysis.startAtIst ?? "—"} → {analysis.endAtIst ?? "—"} ·{" "}
+              {analysis.tickCount} ticks · LTP {formatPrice(analysis.startPrice)}{" "}
+              → {formatPrice(analysis.endPrice)} (
+              <span className={moveClass(directionFromChange(analysis.netChange))}>
+                {formatSignedChange(analysis.netChange)}
+              </span>
+              )
+            </div>
+            <div className="text-kite-green">
+              Peak highest BID qty{" "}
+              {analysis.peakBid
+                ? `${formatIndianQty(analysis.peakBid.quantity)} @ ${formatPrice(analysis.peakBid.price)}`
+                : "—"}
+            </div>
+            <div className="text-kite-red">
+              Peak highest OFFER qty{" "}
+              {analysis.peakOffer
+                ? `${formatIndianQty(analysis.peakOffer.quantity)} @ ${formatPrice(analysis.peakOffer.price)}`
+                : "—"}
+            </div>
+            <div>
+              After BID touch: {analysis.afterBid.up} up / {analysis.afterBid.down}{" "}
+              down
+              {" · "}
+              After OFFER touch: {analysis.afterOffer.up} up /{" "}
+              {analysis.afterOffer.down} down
+            </div>
+          </div>
+          {analysis.touches.length === 0 ? (
+            <p className="m-0 text-xs text-kite-muted">
+              No touches in this 5-minute window.
+            </p>
+          ) : (
+            <div className="max-h-48 overflow-auto">
+              <table className="w-full min-w-[48rem] border-collapse text-xs tabular-nums">
+                <thead>
+                  <tr className="text-[10px] uppercase tracking-wide text-kite-muted">
+                    <th className="px-2 py-1 text-left font-medium">Time IST</th>
+                    <th className="px-2 py-1 text-left font-medium">Touched</th>
+                    <th className="px-2 py-1 text-right font-medium">Stock</th>
+                    <th className="px-2 py-1 text-right font-medium text-kite-green">
+                      Highest BID
+                    </th>
+                    <th className="px-2 py-1 text-right font-medium text-kite-red">
+                      Highest OFFER
+                    </th>
+                    <th className="px-2 py-1 text-right font-medium text-kite-green">
+                      Total BID
+                    </th>
+                    <th className="px-2 py-1 text-right font-medium text-kite-red">
+                      Total OFFER
+                    </th>
+                    <th className="px-2 py-1 text-right font-medium">After</th>
+                    <th className="px-2 py-1 text-right font-medium">Move</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => (
+                    <tr
+                      key={row.event.recordedAtIso}
+                      className="border-t border-kite-border/60"
+                    >
+                      <td className="px-2 py-0.5 text-kite-text">
+                        {row.event.recordedAtIst}
+                      </td>
+                      <td
+                        className={`px-2 py-0.5 font-medium ${
+                          row.event.touched === "highest_offer"
+                            ? "text-kite-red"
+                            : "text-kite-green"
+                        }`}
+                      >
+                        {formatTouchSideLabel(row.event.touched)}
+                      </td>
+                      <td className="px-2 py-0.5 text-right font-medium text-kite-text">
+                        {formatPrice(row.event.stockPrice)}
+                      </td>
+                      <td className="px-2 py-0.5 text-right text-kite-green">
+                        {formatPrice(row.event.highestBidPrice)} ×{" "}
+                        {row.event.highestBidQty == null
+                          ? "—"
+                          : formatIndianQty(row.event.highestBidQty)}
+                      </td>
+                      <td className="px-2 py-0.5 text-right text-kite-red">
+                        {formatPrice(row.event.highestOfferPrice)} ×{" "}
+                        {row.event.highestOfferQty == null
+                          ? "—"
+                          : formatIndianQty(row.event.highestOfferQty)}
+                      </td>
+                      <td className="px-2 py-0.5 text-right text-kite-green">
+                        {formatIndianQty(row.event.totalBidQty)}
+                      </td>
+                      <td className="px-2 py-0.5 text-right text-kite-red">
+                        {formatIndianQty(row.event.totalOfferQty)}
+                      </td>
+                      <td className="px-2 py-0.5 text-right text-kite-text">
+                        {formatPrice(row.afterPrice)}
+                      </td>
+                      <td
+                        className={`px-2 py-0.5 text-right font-medium ${moveClass(row.direction)}`}
+                      >
+                        {formatMoveLabel(row.direction)}
+                        {row.change != null ? ` ${formatSignedChange(row.change)}` : ""}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+
 export function OrderBookTouchReportTable({
   events,
 }: {
@@ -211,6 +382,7 @@ export function OrderBookCard({ symbol, enabled = true }: OrderBookCardProps) {
   const recorder = useOrderBookRecorder(symbol, data);
   const liveSamples = useOrderBookLiveTrail(data, recorder.interval, symbol);
   const touchReport = useOrderBookTouchReport(data, symbol);
+  const fiveMin = useOrderBookFiveMinTrail(data, symbol);
 
   return (
     <section className="border border-kite-border bg-kite-surface p-3">
@@ -282,6 +454,14 @@ export function OrderBookCard({ symbol, enabled = true }: OrderBookCardProps) {
         >
           Download touch report
         </button>
+        <button
+          type="button"
+          className={controlClassName}
+          disabled={fiveMin.analysis.tickCount === 0}
+          onClick={fiveMin.download}
+        >
+          Download 5-min analysis
+        </button>
         <span
           className={`inline-flex items-center gap-1.5 text-[10px] ${
             recorder.recording ? "font-medium text-kite-red" : "text-kite-muted"
@@ -305,6 +485,7 @@ export function OrderBookCard({ symbol, enabled = true }: OrderBookCardProps) {
           {` · ${touchReport.events.length} touch${
             touchReport.events.length === 1 ? "" : "es"
           }`}
+          {` · ${fiveMin.analysis.tickCount} in 5m`}
         </span>
       </div>
       {recorder.error ? (
@@ -340,6 +521,10 @@ export function OrderBookCard({ symbol, enabled = true }: OrderBookCardProps) {
         <p className="mt-3 mb-0 border-t border-kite-border/60 pt-3 text-[10px] uppercase tracking-wide text-kite-muted">
           Live graph starting…
         </p>
+      ) : null}
+
+      {data || fiveMin.analysis.tickCount > 0 ? (
+        <OrderBookFiveMinAnalysis analysis={fiveMin.analysis} />
       ) : null}
 
       {data || touchReport.events.length > 0 ? (

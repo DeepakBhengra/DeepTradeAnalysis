@@ -1,8 +1,14 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { OrderBookCard, OrderBookTable, OrderBookTouchReportTable } from "./OrderBookCard";
+import {
+  OrderBookCard,
+  OrderBookFiveMinAnalysis,
+  OrderBookTable,
+  OrderBookTouchReportTable,
+} from "./OrderBookCard";
 import type { OrderBookSnapshot, OrderBookTouchEvent } from "../types/orderBook";
+import type { FiveMinOrderBookAnalysis } from "../utils/orderBookFiveMinAnalysis";
 
 vi.mock("../hooks/useLiveOrderBook", () => ({
   useLiveOrderBook: () => ({
@@ -37,6 +43,22 @@ const recorder = {
 let liveTrailSamples: unknown[] = [];
 const downloadTouchReport = vi.fn();
 let touchEvents: OrderBookTouchEvent[] = [];
+const downloadFiveMin = vi.fn();
+const emptyFiveMin: FiveMinOrderBookAnalysis = {
+  symbol: null,
+  tickCount: 0,
+  startAtIst: null,
+  endAtIst: null,
+  startPrice: null,
+  endPrice: null,
+  netChange: null,
+  peakBid: null,
+  peakOffer: null,
+  touches: [],
+  afterBid: { up: 0, down: 0, flat: 0, waiting: 0 },
+  afterOffer: { up: 0, down: 0, flat: 0, waiting: 0 },
+};
+let fiveMinAnalysis: FiveMinOrderBookAnalysis = emptyFiveMin;
 
 vi.mock("../hooks/useOrderBookRecorder", () => ({
   useOrderBookRecorder: () => recorder,
@@ -50,6 +72,14 @@ vi.mock("../hooks/useOrderBookTouchReport", () => ({
   useOrderBookTouchReport: () => ({
     events: touchEvents,
     download: downloadTouchReport,
+  }),
+}));
+
+vi.mock("../hooks/useOrderBookFiveMinTrail", () => ({
+  useOrderBookFiveMinTrail: () => ({
+    samples: [],
+    analysis: fiveMinAnalysis,
+    download: downloadFiveMin,
   }),
 }));
 
@@ -149,6 +179,8 @@ describe("OrderBookCard recording controls", () => {
     liveTrailSamples = [];
     touchEvents = [];
     downloadTouchReport.mockClear();
+    fiveMinAnalysis = emptyFiveMin;
+    downloadFiveMin.mockClear();
   });
 
   it("exposes start, stop, time range, and download XLS", () => {
@@ -167,6 +199,7 @@ describe("OrderBookCard recording controls", () => {
 
     expect(screen.getByRole("button", { name: "Download XLS" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Download touch report" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Download 5-min analysis" })).toBeDisabled();
   });
 
   it("shows a recording-in-progress status while capturing", () => {
@@ -218,6 +251,17 @@ describe("OrderBookCard recording controls", () => {
     fireEvent.click(screen.getByRole("button", { name: "Download touch report" }));
     expect(downloadTouchReport).toHaveBeenCalled();
   });
+
+  it("enables download of the 5-min analysis", () => {
+    fiveMinAnalysis = {
+      ...emptyFiveMin,
+      symbol: "NSE:PNB",
+      tickCount: 12,
+    };
+    render(<OrderBookCard symbol="PNB" />);
+    fireEvent.click(screen.getByRole("button", { name: "Download 5-min analysis" }));
+    expect(downloadFiveMin).toHaveBeenCalled();
+  });
 });
 
 describe("OrderBookTouchReportTable", () => {
@@ -253,5 +297,68 @@ describe("OrderBookTouchReportTable", () => {
     expect(screen.getByText(/147\.75 × 11,210/)).toBeInTheDocument();
     expect(screen.getByText("18,482")).toBeInTheDocument();
     expect(screen.getByText("26,63,647")).toBeInTheDocument();
+  });
+});
+
+describe("OrderBookFiveMinAnalysis", () => {
+  it("shows peak fat qtys, a touch, and whether price went up or down", () => {
+    render(
+      <OrderBookFiveMinAnalysis
+        analysis={{
+          symbol: "NSE:PNB",
+          tickCount: 5,
+          startAtIst: "2026-12-03 09:40:00",
+          endAtIst: "2026-12-03 09:40:04",
+          startPrice: 147.74,
+          endPrice: 147.73,
+          netChange: -0.01,
+          peakBid: {
+            quantity: 8336,
+            price: 147.69,
+            recordedAtIst: "2026-12-03 09:40:01",
+            recordedAtIso: "2026-12-03T04:10:01.000Z",
+          },
+          peakOffer: {
+            quantity: 11210,
+            price: 147.75,
+            recordedAtIst: "2026-12-03 09:40:03",
+            recordedAtIso: "2026-12-03T04:10:03.000Z",
+          },
+          afterBid: { up: 1, down: 0, flat: 0, waiting: 0 },
+          afterOffer: { up: 0, down: 1, flat: 0, waiting: 0 },
+          touches: [
+            {
+              event: {
+                recordedAtIso: "2026-12-03T04:10:01.000Z",
+                recordedAtIst: "2026-12-03 09:40:01",
+                symbol: "NSE:PNB",
+                stockPrice: 147.69,
+                touched: "highest_bid",
+                highestBidPrice: 147.69,
+                highestBidQty: 8336,
+                highestBidLevel: 3,
+                highestOfferPrice: 147.75,
+                highestOfferQty: 11210,
+                highestOfferLevel: 2,
+                totalBidQty: 18482,
+                totalOfferQty: 2663647,
+                totalBidOrders: 23,
+                totalOfferOrders: 22,
+              },
+              afterPrice: 147.72,
+              afterAtIst: "2026-12-03 09:40:02",
+              change: 0.03,
+              direction: "up",
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByText(/Peak highest BID qty 8,336 @ 147.69/)).toBeInTheDocument();
+    expect(screen.getByText(/Peak highest OFFER qty 11,210 @ 147.75/)).toBeInTheDocument();
+    expect(screen.getByText(/After BID touch: 1 up \/ 0 down/)).toBeInTheDocument();
+    expect(screen.getByText("Up +0.03")).toBeInTheDocument();
+    expect(screen.getByText("147.72")).toBeInTheDocument();
   });
 });
