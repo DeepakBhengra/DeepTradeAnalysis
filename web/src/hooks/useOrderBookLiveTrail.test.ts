@@ -1,7 +1,8 @@
 import { act, renderHook } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { OrderBookSnapshot } from "../types/orderBook";
+import { clearOrderBookSessionMemory } from "../utils/orderBookSessionCache";
 import { useOrderBookLiveTrail } from "./useOrderBookLiveTrail";
 
 const snapshot: OrderBookSnapshot = {
@@ -17,11 +18,18 @@ const snapshot: OrderBookSnapshot = {
 };
 
 describe("useOrderBookLiveTrail", () => {
-  afterEach(() => {
-    vi.useRealTimers();
+  beforeEach(() => {
+    clearOrderBookSessionMemory();
+    sessionStorage.clear();
   });
 
-  it("appends live ticks without Start recording and rolls off the window", async () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    clearOrderBookSessionMemory();
+    sessionStorage.clear();
+  });
+
+  it("appends live ticks without Start recording and keeps them across a tab gap", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-25T06:00:00.000Z"));
 
@@ -49,8 +57,29 @@ describe("useOrderBookLiveTrail", () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(result.current).toHaveLength(1);
-    expect(result.current[0]?.snapshot.lastPrice).toBe(150.5);
+    expect(result.current).toHaveLength(3);
+    expect(result.current[2]?.snapshot.lastPrice).toBe(150.5);
+  });
+
+  it("restores the trail after the hook remounts", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-25T06:00:00.000Z"));
+
+    const first = renderHook(() => useOrderBookLiveTrail(snapshot, "1m", "PNB"));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(first.result.current).toHaveLength(1);
+    first.unmount();
+
+    const second = renderHook(() =>
+      useOrderBookLiveTrail({ ...snapshot, lastPrice: 150.43 }, "1m", "PNB"),
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(second.result.current.length).toBeGreaterThanOrEqual(1);
+    expect(second.result.current[0]?.snapshot.lastPrice).toBe(150.43);
   });
 
   it("clears the trail when the symbol changes", async () => {

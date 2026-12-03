@@ -45,6 +45,7 @@ const downloadTouchReport = vi.fn();
 let touchEvents: OrderBookTouchEvent[] = [];
 const downloadFiveMin = vi.fn();
 const emptyFiveMin: FiveMinOrderBookAnalysis = {
+  window: "5m",
   symbol: null,
   tickCount: 0,
   startAtIst: null,
@@ -168,6 +169,7 @@ describe("OrderBookTable", () => {
 
 describe("OrderBookCard recording controls", () => {
   beforeEach(() => {
+    sessionStorage.clear();
     start.mockClear();
     stop.mockClear();
     download.mockClear();
@@ -199,7 +201,7 @@ describe("OrderBookCard recording controls", () => {
 
     expect(screen.getByRole("button", { name: "Download XLS" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Download touch report" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Download 5-min analysis" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Download analysis" })).toBeDisabled();
   });
 
   it("shows a recording-in-progress status while capturing", () => {
@@ -259,7 +261,7 @@ describe("OrderBookCard recording controls", () => {
       tickCount: 12,
     };
     render(<OrderBookCard symbol="PNB" />);
-    fireEvent.click(screen.getByRole("button", { name: "Download 5-min analysis" }));
+    fireEvent.click(screen.getByRole("button", { name: "Download analysis" }));
     expect(downloadFiveMin).toHaveBeenCalled();
   });
 });
@@ -304,7 +306,10 @@ describe("OrderBookFiveMinAnalysis", () => {
   it("shows peak fat qtys, a touch, and whether price went up or down", () => {
     render(
       <OrderBookFiveMinAnalysis
+        analysisWindow="5m"
+        onWindowChange={() => {}}
         analysis={{
+          window: "5m",
           symbol: "NSE:PNB",
           tickCount: 5,
           startAtIst: "2026-12-03 09:40:00",
@@ -359,6 +364,30 @@ describe("OrderBookFiveMinAnalysis", () => {
     expect(screen.getByText(/Peak highest OFFER qty 11,210 @ 147.75/)).toBeInTheDocument();
     expect(screen.getByText(/After BID touch: 1 up \/ 0 down/)).toBeInTheDocument();
     expect(screen.getByText("Up +0.03")).toBeInTheDocument();
-    expect(screen.getByText("147.72")).toBeInTheDocument();
+    expect(screen.getAllByText("147.72").length).toBeGreaterThan(0);
+    expect(screen.getByText("BID 147.69")).toBeInTheDocument();
+    expect(screen.getByLabelText("Analysis window")).toHaveValue("5m");
+  });
+
+  it("lets the user pick 5, 10, 15, or 30 minutes", () => {
+    const onWindowChange = vi.fn();
+    render(
+      <OrderBookFiveMinAnalysis
+        analysisWindow="5m"
+        onWindowChange={onWindowChange}
+        analysis={{
+          ...emptyFiveMin,
+          window: "5m",
+          tickCount: 1,
+        }}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Analysis window"), {
+      target: { value: "15m" },
+    });
+    expect(onWindowChange).toHaveBeenCalledWith("15m");
+    expect(screen.getByRole("option", { name: "10 min" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "30 min" })).toBeInTheDocument();
   });
 });

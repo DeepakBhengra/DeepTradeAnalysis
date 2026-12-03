@@ -4,28 +4,44 @@ import type { OrderBookRecordingSample, OrderBookSnapshot } from "../types/order
 import {
   analyzeFiveMinuteOrderBook,
   downloadFiveMinAnalysisXls,
-  trimFiveMinuteSamples,
+  trimAnalysisBuffer,
   type FiveMinOrderBookAnalysis,
+  type OrderBookAnalysisWindow,
 } from "../utils/orderBookFiveMinAnalysis";
 import {
   buildOrderBookRecordingSample,
-  orderBookChangeFingerprint,
+  orderBookSampleTrailKey,
+  orderBookTrailAppendKey,
 } from "../utils/orderBookRecording";
+import {
+  loadOrderBookSession,
+  patchOrderBookSession,
+  samplesBelongToSymbol,
+} from "../utils/orderBookSessionCache";
+
+function lastTrailKey(samples: OrderBookRecordingSample[]): string | null {
+  const last = samples[samples.length - 1];
+  return last ? orderBookSampleTrailKey(last) : null;
+}
 
 export function useOrderBookFiveMinTrail(
   snapshot: OrderBookSnapshot | null,
   symbol: string | null,
+  window: OrderBookAnalysisWindow = "5m",
 ): {
   samples: OrderBookRecordingSample[];
   analysis: FiveMinOrderBookAnalysis;
   download: () => void;
 } {
-  const [samples, setSamples] = useState<OrderBookRecordingSample[]>([]);
-  const lastAppendKeyRef = useRef<string | null>(null);
+  const [samples, setSamples] = useState<OrderBookRecordingSample[]>(
+    () => loadOrderBookSession(symbol).fiveMinSamples,
+  );
+  const lastAppendKeyRef = useRef<string | null>(lastTrailKey(samples));
 
   useEffect(() => {
-    lastAppendKeyRef.current = null;
-    setSamples([]);
+    const cached = loadOrderBookSession(symbol).fiveMinSamples;
+    lastAppendKeyRef.current = lastTrailKey(cached);
+    setSamples(cached);
   }, [symbol]);
 
   useEffect(() => {
@@ -34,17 +50,24 @@ export function useOrderBookFiveMinTrail(
     }
 
     const now = Date.now();
-    const key = `${orderBookChangeFingerprint(snapshot)}@${Math.floor(now / 1000)}`;
+    const key = orderBookTrailAppendKey(snapshot, now);
     if (lastAppendKeyRef.current === key) {
       return;
     }
     lastAppendKeyRef.current = key;
 
     const sample = buildOrderBookRecordingSample(snapshot, "5m", new Date(now));
-    setSamples((prev) => trimFiveMinuteSamples([...prev, sample], now));
+    setSamples((prev) => trimAnalysisBuffer([...prev, sample], now));
   }, [snapshot, symbol]);
 
-  const analysis = analyzeFiveMinuteOrderBook(samples);
+  useEffect(() => {
+    if (!symbol || !samplesBelongToSymbol(samples, symbol)) {
+      return;
+    }
+    patchOrderBookSession(symbol, { fiveMinSamples: samples });
+  }, [symbol, samples]);
+
+  const analysis = analyzeFiveMinuteOrderBook(samples, Date.now(), window);
   const download = () => {
     downloadFiveMinAnalysisXls(analysis);
   };

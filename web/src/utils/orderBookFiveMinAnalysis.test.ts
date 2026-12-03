@@ -112,6 +112,21 @@ describe("analyzeFiveMinuteOrderBook", () => {
     expect(analysis.afterBid.waiting).toBe(1);
   });
 
+  it("keeps the 5-min window after a hidden-tab clock jump", () => {
+    const samples = [
+      sample(book({ lastPrice: 147.69 }), "2026-12-03T04:10:00.000Z"),
+      sample(book({ lastPrice: 147.7 }), "2026-12-03T04:10:01.000Z"),
+      sample(book({ lastPrice: 147.71 }), "2026-12-03T04:16:00.000Z"),
+    ];
+    const analysis = analyzeFiveMinuteOrderBook(
+      samples,
+      Date.parse("2026-12-03T04:16:00.000Z"),
+    );
+    expect(analysis.tickCount).toBe(3);
+    expect(analysis.startPrice).toBe(147.69);
+    expect(analysis.endPrice).toBe(147.71);
+  });
+
   it("builds a workbook with peaks, touches, and up/down", () => {
     const samples = [
       sample(book({ lastPrice: 147.69 }), "2026-12-03T04:10:00.000Z"),
@@ -122,7 +137,7 @@ describe("analyzeFiveMinuteOrderBook", () => {
       Date.parse("2026-12-03T04:10:01.000Z"),
     );
     const xml = buildFiveMinAnalysisWorkbookXml(analysis);
-    expect(xml).toContain("ss:Name=\"5-min summary\"");
+    expect(xml).toContain("ss:Name=\"5min summary\"");
     expect(xml).toContain("ss:Name=\"Touches\"");
     expect(xml).toContain("Peak highest BID qty");
     expect(xml).toContain("Price after");
@@ -132,5 +147,24 @@ describe("analyzeFiveMinuteOrderBook", () => {
     expect(buildFiveMinAnalysisFilename(analysis, new Date("2026-12-03T04:10:00.000Z"))).toBe(
       "order-book-5min-analysis_NSE-PNB_2026-12-03.xls",
     );
+  });
+
+  it("keeps more ticks for a 10-min window than a 5-min window", () => {
+    const start = Date.parse("2026-12-03T04:10:00.000Z");
+    const samples = Array.from({ length: 420 }, (_, index) =>
+      sample(
+        book({ lastPrice: Number((147.5 + index * 0.01).toFixed(2)) }),
+        new Date(start + index * 1_000).toISOString(),
+      ),
+    );
+    const now = start + 419 * 1_000;
+    const five = analyzeFiveMinuteOrderBook(samples, now, "5m");
+    const ten = analyzeFiveMinuteOrderBook(samples, now, "10m");
+    expect(five.window).toBe("5m");
+    expect(ten.window).toBe("10m");
+    expect(five.tickCount).toBeLessThan(ten.tickCount);
+    expect(ten.tickCount).toBe(420);
+    expect(five.tickCount).toBeGreaterThan(250);
+    expect(five.tickCount).toBeLessThanOrEqual(301);
   });
 });
