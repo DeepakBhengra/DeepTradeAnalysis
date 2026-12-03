@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import { useLiveOrderBook } from "../hooks/useLiveOrderBook";
 import { useOrderBookFiveMinTrail } from "../hooks/useOrderBookFiveMinTrail";
 import { useOrderBookLiveTrail } from "../hooks/useOrderBookLiveTrail";
@@ -11,14 +13,49 @@ import {
   type OrderBookTouchEvent,
 } from "../types/orderBook";
 import {
+  ORDER_BOOK_ANALYSIS_WINDOWS,
+  analysisWindowLabel,
   directionFromChange,
   formatMoveLabel,
   type FiveMinOrderBookAnalysis,
+  type OrderBookAnalysisWindow,
   type PriceMoveDirection,
 } from "../utils/orderBookFiveMinAnalysis";
 import { highestQuantityBid, highestQuantityOffer } from "../utils/orderBookGraph";
 import { formatTouchSideLabel } from "../utils/orderBookTouchReport";
 import { OrderBookRecordingChart } from "./OrderBookRecordingChart";
+import { OrderBookStockAfterChart } from "./OrderBookStockAfterChart";
+
+const ANALYSIS_WINDOW_KEY = "order-book-analysis-window";
+
+function readAnalysisWindow(): OrderBookAnalysisWindow {
+  if (typeof sessionStorage === "undefined") {
+    return "5m";
+  }
+  try {
+    const stored = sessionStorage.getItem(ANALYSIS_WINDOW_KEY);
+    if (
+      stored &&
+      (ORDER_BOOK_ANALYSIS_WINDOWS as readonly string[]).includes(stored)
+    ) {
+      return stored as OrderBookAnalysisWindow;
+    }
+  } catch {
+    // private browsing
+  }
+  return "5m";
+}
+
+function persistAnalysisWindow(window: OrderBookAnalysisWindow): void {
+  if (typeof sessionStorage === "undefined") {
+    return;
+  }
+  try {
+    sessionStorage.setItem(ANALYSIS_WINDOW_KEY, window);
+  } catch {
+    // quota / private browsing
+  }
+}
 
 interface OrderBookCardProps {
   symbol: string | null;
@@ -146,24 +183,52 @@ function moveClass(direction: PriceMoveDirection): string {
   return "text-kite-muted";
 }
 
+const controlClassName =
+  "cursor-pointer rounded-sm border border-kite-border bg-kite-bg px-2.5 py-1 text-xs text-kite-text hover:bg-kite-surface disabled:cursor-not-allowed disabled:opacity-50";
+
 export function OrderBookFiveMinAnalysis({
   analysis,
+  analysisWindow,
+  onWindowChange,
 }: {
   analysis: FiveMinOrderBookAnalysis;
+  analysisWindow: OrderBookAnalysisWindow;
+  onWindowChange: (window: OrderBookAnalysisWindow) => void;
 }) {
   const rows = [...analysis.touches].reverse();
+  const windowLabel = analysisWindowLabel(analysisWindow);
   return (
     <div className="mt-3 border-t border-kite-border/60 pt-3">
-      <h3 className="m-0 mb-1 text-[10px] font-medium uppercase tracking-wide text-kite-muted">
-        5-min analysis · highest BID / OFFER
-      </h3>
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="m-0 text-[10px] font-medium uppercase tracking-wide text-kite-muted">
+          {windowLabel} analysis · highest BID / OFFER
+        </h3>
+        <label className="flex items-center gap-1.5 text-[10px] uppercase tracking-wide text-kite-muted">
+          Analysis window
+          <select
+            className={controlClassName}
+            value={analysisWindow}
+            aria-label="Analysis window"
+            onChange={(event) =>
+              onWindowChange(event.target.value as OrderBookAnalysisWindow)
+            }
+          >
+            {ORDER_BOOK_ANALYSIS_WINDOWS.map((value) => (
+              <option key={value} value={value}>
+                {analysisWindowLabel(value)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
       <p className="m-0 mb-2 text-[10px] text-kite-muted">
-        Rolling 5 minutes of the fattest of 5 bids/offers. A touch is last price
-        meeting that level; Move is the next price that leaves it.
+        Rolling {windowLabel} of the fattest of 5 bids/offers. A touch is last
+        price meeting that level; Move is the next price that leaves it. Graph is
+        stock (x) vs after (y); each point is the touched bid or offer.
       </p>
       {analysis.tickCount === 0 ? (
         <p className="m-0 text-xs text-kite-muted">
-          Collecting 5-minute ticks…
+          Collecting {windowLabel} ticks…
         </p>
       ) : (
         <>
@@ -199,9 +264,11 @@ export function OrderBookFiveMinAnalysis({
           </div>
           {analysis.touches.length === 0 ? (
             <p className="m-0 text-xs text-kite-muted">
-              No touches in this 5-minute window.
+              No touches in this {windowLabel} window.
             </p>
           ) : (
+            <>
+            <OrderBookStockAfterChart touches={analysis.touches} />
             <div className="max-h-48 overflow-auto">
               <table className="w-full min-w-[48rem] border-collapse text-xs tabular-nums">
                 <thead>
@@ -278,6 +345,7 @@ export function OrderBookFiveMinAnalysis({
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </>
       )}
@@ -374,15 +442,18 @@ export function OrderBookTouchReportTable({
   );
 }
 
-const controlClassName =
-  "cursor-pointer rounded-sm border border-kite-border bg-kite-bg px-2.5 py-1 text-xs text-kite-text hover:bg-kite-surface disabled:cursor-not-allowed disabled:opacity-50";
-
 export function OrderBookCard({ symbol, enabled = true }: OrderBookCardProps) {
+  const [analysisWindow, setAnalysisWindow] = useState(readAnalysisWindow);
   const { data, loading, error } = useLiveOrderBook(symbol, enabled);
   const recorder = useOrderBookRecorder(symbol, data);
   const liveSamples = useOrderBookLiveTrail(data, recorder.interval, symbol);
   const touchReport = useOrderBookTouchReport(data, symbol);
-  const fiveMin = useOrderBookFiveMinTrail(data, symbol);
+  const fiveMin = useOrderBookFiveMinTrail(data, symbol, analysisWindow);
+
+  const handleAnalysisWindow = (next: OrderBookAnalysisWindow) => {
+    setAnalysisWindow(next);
+    persistAnalysisWindow(next);
+  };
 
   return (
     <section className="border border-kite-border bg-kite-surface p-3">
@@ -460,7 +531,7 @@ export function OrderBookCard({ symbol, enabled = true }: OrderBookCardProps) {
           disabled={fiveMin.analysis.tickCount === 0}
           onClick={fiveMin.download}
         >
-          Download 5-min analysis
+          Download analysis
         </button>
         <span
           className={`inline-flex items-center gap-1.5 text-[10px] ${
@@ -485,7 +556,7 @@ export function OrderBookCard({ symbol, enabled = true }: OrderBookCardProps) {
           {` · ${touchReport.events.length} touch${
             touchReport.events.length === 1 ? "" : "es"
           }`}
-          {` · ${fiveMin.analysis.tickCount} in 5m`}
+          {` · ${fiveMin.analysis.tickCount} in ${analysisWindow}`}
         </span>
       </div>
       {recorder.error ? (
@@ -524,7 +595,11 @@ export function OrderBookCard({ symbol, enabled = true }: OrderBookCardProps) {
       ) : null}
 
       {data || fiveMin.analysis.tickCount > 0 ? (
-        <OrderBookFiveMinAnalysis analysis={fiveMin.analysis} />
+        <OrderBookFiveMinAnalysis
+          analysis={fiveMin.analysis}
+          analysisWindow={analysisWindow}
+          onWindowChange={handleAnalysisWindow}
+        />
       ) : null}
 
       {data || touchReport.events.length > 0 ? (

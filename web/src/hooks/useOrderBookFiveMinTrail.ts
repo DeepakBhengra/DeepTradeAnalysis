@@ -4,8 +4,9 @@ import type { OrderBookRecordingSample, OrderBookSnapshot } from "../types/order
 import {
   analyzeFiveMinuteOrderBook,
   downloadFiveMinAnalysisXls,
-  trimFiveMinuteSamples,
+  trimAnalysisBuffer,
   type FiveMinOrderBookAnalysis,
+  type OrderBookAnalysisWindow,
 } from "../utils/orderBookFiveMinAnalysis";
 import {
   buildOrderBookRecordingSample,
@@ -26,6 +27,7 @@ function lastTrailKey(samples: OrderBookRecordingSample[]): string | null {
 export function useOrderBookFiveMinTrail(
   snapshot: OrderBookSnapshot | null,
   symbol: string | null,
+  window: OrderBookAnalysisWindow = "5m",
 ): {
   samples: OrderBookRecordingSample[];
   analysis: FiveMinOrderBookAnalysis;
@@ -55,7 +57,7 @@ export function useOrderBookFiveMinTrail(
     lastAppendKeyRef.current = key;
 
     const sample = buildOrderBookRecordingSample(snapshot, "5m", new Date(now));
-    setSamples((prev) => trimFiveMinuteSamples([...prev, sample], now));
+    setSamples((prev) => trimAnalysisBuffer([...prev, sample], now));
   }, [snapshot, symbol]);
 
   useEffect(() => {
@@ -65,7 +67,7 @@ export function useOrderBookFiveMinTrail(
     patchOrderBookSession(symbol, { fiveMinSamples: samples });
   }, [symbol, samples]);
 
-  const analysis = analyzeFiveMinuteOrderBook(samples);
+  const analysis = analyzeFiveMinuteOrderBook(samples, Date.now(), window);
   const download = () => {
     downloadFiveMinAnalysisXls(analysis);
   };

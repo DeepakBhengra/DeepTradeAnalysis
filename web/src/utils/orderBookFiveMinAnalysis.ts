@@ -12,8 +12,22 @@ import {
 } from "./orderBookTouchReport";
 import { trimOrderBookLiveTrail } from "./orderBookRecording";
 
-export const ORDER_BOOK_FIVE_MIN_MS = 5 * 60_000;
-export const ORDER_BOOK_FIVE_MIN_MAX_SAMPLES = 360;
+export const ORDER_BOOK_ANALYSIS_WINDOWS = ["5m", "10m", "15m", "30m"] as const;
+export type OrderBookAnalysisWindow = (typeof ORDER_BOOK_ANALYSIS_WINDOWS)[number];
+
+export const ORDER_BOOK_ANALYSIS_DURATION_MS: Record<OrderBookAnalysisWindow, number> =
+  {
+    "5m": 5 * 60_000,
+    "10m": 10 * 60_000,
+    "15m": 15 * 60_000,
+    "30m": 30 * 60_000,
+  };
+
+/** Keep up to 30 minutes of 1s ticks so the window selector can look back. */
+export const ORDER_BOOK_ANALYSIS_MAX_SAMPLES = 30 * 60;
+
+export const ORDER_BOOK_FIVE_MIN_MS = ORDER_BOOK_ANALYSIS_DURATION_MS["5m"];
+export const ORDER_BOOK_FIVE_MIN_MAX_SAMPLES = ORDER_BOOK_ANALYSIS_MAX_SAMPLES;
 
 export type PriceMoveDirection = "up" | "down" | "flat" | "waiting";
 
@@ -33,6 +47,7 @@ export interface FiveMinTouchMove {
 }
 
 export interface FiveMinOrderBookAnalysis {
+  window: OrderBookAnalysisWindow;
   symbol: string | null;
   tickCount: number;
   startAtIst: string | null;
@@ -109,24 +124,44 @@ function tallyOutcome(
   bucket[direction] += 1;
 }
 
-export function trimFiveMinuteSamples(
+export function analysisWindowLabel(window: OrderBookAnalysisWindow): string {
+  return window.replace("m", " min");
+}
+
+export function trimAnalysisBuffer(
   samples: OrderBookRecordingSample[],
   nowMs: number = Date.now(),
 ): OrderBookRecordingSample[] {
   return trimOrderBookLiveTrail(
     samples,
-    ORDER_BOOK_FIVE_MIN_MS,
+    ORDER_BOOK_ANALYSIS_DURATION_MS["30m"],
     nowMs,
-    ORDER_BOOK_FIVE_MIN_MAX_SAMPLES,
+    ORDER_BOOK_ANALYSIS_MAX_SAMPLES,
+  );
+}
+
+export function trimFiveMinuteSamples(
+  samples: OrderBookRecordingSample[],
+  nowMs: number = Date.now(),
+  windowMs: number = ORDER_BOOK_FIVE_MIN_MS,
+): OrderBookRecordingSample[] {
+  return trimOrderBookLiveTrail(
+    samples,
+    windowMs,
+    nowMs,
+    ORDER_BOOK_ANALYSIS_MAX_SAMPLES,
   );
 }
 
 export function analyzeFiveMinuteOrderBook(
   samples: OrderBookRecordingSample[],
   nowMs: number = Date.now(),
+  window: OrderBookAnalysisWindow = "5m",
 ): FiveMinOrderBookAnalysis {
-  const windowSamples = trimFiveMinuteSamples(samples, nowMs);
+  const windowMs = ORDER_BOOK_ANALYSIS_DURATION_MS[window];
+  const windowSamples = trimFiveMinuteSamples(samples, nowMs, windowMs);
   const empty: FiveMinOrderBookAnalysis = {
+    window,
     symbol: windowSamples[0]?.snapshot.symbol ?? null,
     tickCount: windowSamples.length,
     startAtIst: windowSamples[0]?.recordedAtIst ?? null,
@@ -335,7 +370,7 @@ export function buildFiveMinAnalysisWorkbookXml(
  xmlns:x="urn:schemas-microsoft-com:office:excel"
  xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"
  xmlns:html="http://www.w3.org/TR/REC-html40">
- <Worksheet ss:Name="5-min summary">
+ <Worksheet ss:Name="${escapeXml(analysisWindowFilePart(analysis.window))} summary">
   <Table>
 ${summaryRows.map((row) => `   ${row}`).join("\n")}
   </Table>
@@ -347,6 +382,10 @@ ${touchRows.map((row) => `   ${row}`).join("\n")}
  </Worksheet>
 </Workbook>
 `;
+}
+
+function analysisWindowFilePart(window: OrderBookAnalysisWindow): string {
+  return `${window.slice(0, -1)}min`;
 }
 
 function sanitizeFilenamePart(value: string): string {
@@ -367,7 +406,7 @@ export function buildFiveMinAnalysisFilename(
   const symbol = sanitizeFilenamePart(
     analysis.symbol?.replace(":", "-") ?? "order-book",
   );
-  return `order-book-5min-analysis_${symbol}_${todayIstDateKey(now)}.xls`;
+  return `order-book-${analysisWindowFilePart(analysis.window)}-analysis_${symbol}_${todayIstDateKey(now)}.xls`;
 }
 
 export function downloadFiveMinAnalysisXls(
