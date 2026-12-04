@@ -14,6 +14,7 @@ import {
 } from "../utils/dayScanSimulationVariant";
 import { DAY_SCAN_LIVE_REFRESH_UNTIL_IST } from "../utils/istTime";
 import { Deeppro1ProfitPctSelect } from "../components/Deeppro1ProfitPctSelect";
+import { Deeppro3LookbackSelect } from "../components/Deeppro3LookbackSelect";
 
 /** Auto-refresh interval for Day Scan Simulator when date is IST today (15m variants). */
 export const DAY_SCAN_SIMULATOR_LIVE_REFRESH_MS = 15 * 60 * 1000;
@@ -26,6 +27,7 @@ interface DayScanSimulatorWidgetProps {
 function descriptionForVariant(
   variant: DayScanSimulationVariant,
   profitPct: number,
+  deeppro3Lookback: number,
 ): string {
   const barMinutes = barMinutesForSimulationVariant(variant);
   const liveNote = ` If the selected date is today, after Start the simulator keeps waiting for each next ${barMinutes}m candle (re-scanning around candle close) until ${DAY_SCAN_LIVE_REFRESH_UNTIL_IST} IST.`;
@@ -51,7 +53,8 @@ function descriptionForVariant(
     return `Replay Deeppro2 — same SMI cross logic as Deeppro1 on 5-minute candles until 11:45 IST (exits: ${profitPct}% target / 0.3%→breakeven / opposite flip / 15:00 force) across ${universe} from 09:15–15:00 IST (10s per 5m candle). First Start loads market data (~1–2 min); later candles advance quickly from cache.${liveNote}`;
   }
   if (variant === "deeppro3") {
-    return `Replay Deeppro3 across ${universe} from 09:15–15:00 IST (10s per 15m candle). At the simulator's current time it reads the last 1 hour of 15-minute bars. BUY when that hour has more BID touches than OFFER touches on stock-vs-after, more BB-upper proximity than BB-lower, and a climbing stock-vs-time path with more BID touches than OFFER touches. Sell is the opposite. One position at a time. Exits: ${profitPct}% target / 0.3%→breakeven / 15:00 force. First Start loads market data (~1–2 min); later candles advance quickly from cache.${liveNote}`;
+    const windowLabel = deeppro3Lookback === 1 ? "1 minute" : `${deeppro3Lookback} minutes`;
+    return `Replay Deeppro3 across ${universe} on 1-minute candles from 09:15–15:00 IST (10s per minute). The window selector uses the last ${windowLabel} ending at the simulator's current minute. BUY when that window has more BID touches than OFFER touches, more BB-upper proximity than BB-lower, and price is rising. SELL is the opposite. A 1-minute window reads that single candle (wick for BID/OFFER, close versus open for rise/fall). One position at a time. Exits: ${profitPct}% target / 0.3%→breakeven / 15:00 force. First Start loads 1-minute market data; later minutes advance from cache.${liveNote}`;
   }
   const label =
     DAY_SCAN_SIMULATION_VARIANT_OPTIONS.find((option) => option.value === variant)
@@ -83,6 +86,8 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
     pause,
     stop,
     reloadLatest,
+    deeppro3Lookback,
+    setDeeppro3Lookback,
   } = useDayScanSimulationContext();
 
   const {
@@ -111,9 +116,11 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
       reloadLatest();
     },
     intervalMs:
-      barMinutesForSimulationVariant(ruleVariant) === 5
-        ? DAY_SCAN_SIMULATOR_LIVE_REFRESH_5M_MS
-        : DAY_SCAN_SIMULATOR_LIVE_REFRESH_MS,
+      barMinutesForSimulationVariant(ruleVariant) === 1
+        ? 60_000
+        : barMinutesForSimulationVariant(ruleVariant) === 5
+          ? DAY_SCAN_SIMULATOR_LIVE_REFRESH_5M_MS
+          : DAY_SCAN_SIMULATOR_LIVE_REFRESH_MS,
   });
 
   const isInitialLoad = loading && status === "loading";
@@ -196,6 +203,14 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
                 className="w-28 rounded-sm border border-kite-border bg-kite-bg px-2 py-1.5 text-xs text-kite-text focus:border-kite-orange focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
               />
             </label>
+            {ruleVariant === "deeppro3" && (
+              <Deeppro3LookbackSelect
+                id="dayscan-sim-deeppro3-window"
+                value={deeppro3Lookback}
+                disabled={busy}
+                onChange={setDeeppro3Lookback}
+              />
+            )}
             <Deeppro1ProfitPctSelect
               id="dayscan-sim-profit-pct"
               value={profitPct}
@@ -216,7 +231,7 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
             />
           </div>
           <p className="m-0 mt-2 text-xs text-kite-muted">
-            {descriptionForVariant(ruleVariant, profitPct)}
+            {descriptionForVariant(ruleVariant, profitPct, deeppro3Lookback)}
           </p>
           <p className="m-0 mt-1 text-[11px] text-kite-muted">
             Only entries with price in ₹{entryPriceMin}–₹{entryPriceMax} are shown and

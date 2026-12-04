@@ -4,6 +4,10 @@ import type { DayScanSimulationPayload } from "../types/backtest";
 import type { DayScanSimulationVariant } from "../utils/dayScanSimulationVariant";
 import { barMinutesForSimulationVariant } from "../utils/dayScanSimulationVariant";
 import {
+  DEEPPRO3_DEFAULT_LOOKBACK,
+  type Deeppro3LookbackMinutes,
+} from "../utils/deeppro3Lookback";
+import {
   msUntilNextBarIst,
   shouldLiveRefreshDayScan,
 } from "../utils/istTime";
@@ -41,6 +45,7 @@ export function useDayScanSimulation(
   analysisDate: string,
   variant: DayScanSimulationVariant = "all",
   now: () => Date = () => new Date(),
+  lookbackMinutes: Deeppro3LookbackMinutes = DEEPPRO3_DEFAULT_LOOKBACK,
 ): UseDayScanSimulationResult {
   const [data, setData] = useState<DayScanSimulationPayload | null>(null);
   const [loading, setLoading] = useState(false);
@@ -93,7 +98,9 @@ export function useDayScanSimulation(
           analysisDate,
           index,
           variant,
-          options,
+          variant === "deeppro3"
+            ? { ...options, lookbackMinutes }
+            : options,
         );
 
         if (requestId !== requestIdRef.current) {
@@ -122,7 +129,7 @@ export function useDayScanSimulation(
         return null;
       }
     },
-    [analysisDate, variant],
+    [analysisDate, lookbackMinutes, variant],
   );
 
   const shouldKeepWaitingForLiveCandles = useCallback((): boolean => {
@@ -448,7 +455,7 @@ export function useDayScanSimulation(
 
   useEffect(() => {
     reset();
-  }, [analysisDate, variant, reset]);
+  }, [analysisDate, lookbackMinutes, variant, reset]);
 
   useEffect(() => {
     return () => {

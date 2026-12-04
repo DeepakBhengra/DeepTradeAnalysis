@@ -37,20 +37,20 @@ function bar(
 
 function buyWindow(): IndicatorSnapshot[] {
   return [
-    bar(9, 15, 100, 100.2, 99.0, 99.5, 110, 90),
-    bar(9, 30, 99.6, 99.8, 98.8, 99.4, 110, 90),
-    bar(9, 45, 99.5, 101.2, 99.4, 100.8, 101.0, 90),
-    bar(10, 0, 100.9, 101.1, 100.0, 100.8, 101.05, 90),
+    bar(10, 11, 100, 100.2, 99.0, 99.5, 110, 90),
+    bar(10, 12, 99.6, 99.8, 98.8, 99.4, 110, 90),
+    bar(10, 13, 99.5, 101.2, 99.4, 100.8, 101.0, 90),
+    bar(10, 14, 100.9, 101.1, 100.0, 100.8, 101.05, 90),
     bar(10, 15, 101.0, 102.2, 100.9, 102.0, 102.0, 90),
   ];
 }
 
 function sellWindow(): IndicatorSnapshot[] {
   return [
-    bar(9, 15, 102, 103.2, 101.9, 101.2, 120, 90),
-    bar(9, 30, 101.0, 102.0, 100.8, 100.4, 120, 100.7),
-    bar(9, 45, 100.2, 101.0, 100.0, 99.5, 120, 100.1),
-    bar(10, 0, 99.4, 100.2, 99.2, 99.0, 120, 90),
+    bar(10, 11, 102, 103.2, 101.9, 101.2, 120, 90),
+    bar(10, 12, 101.0, 102.0, 100.8, 100.4, 120, 100.7),
+    bar(10, 13, 100.2, 101.0, 100.0, 99.5, 120, 100.1),
+    bar(10, 14, 99.4, 100.2, 99.2, 99.0, 120, 90),
     bar(10, 15, 98.8, 99.6, 98.6, 98.2, 120, 98.7),
   ];
 }
@@ -91,7 +91,7 @@ describe("assessDeeppro3Window", () => {
     expect(assessment.side).toBe("SELL");
   });
 
-  it("waits until a full trailing hour of 15m bars exists", () => {
+  it("waits until every 1-minute bar in the selected window exists", () => {
     const assessment = assessDeeppro3Window(buyWindow().slice(0, 4), DATE);
     expect(assessment.ready).toBe(false);
     expect(assessment.side).toBeNull();
@@ -108,7 +108,7 @@ describe("assessDeeppro3Window", () => {
 
   it("does not buy when BB lower proximity leads", () => {
     const bars = buyWindow();
-    bars[0] = bar(9, 15, 100, 100.2, 99.0, 99.5, 200, 99.1);
+    bars[0] = bar(10, 11, 100, 100.2, 99.0, 99.5, 200, 99.1);
     for (const index of [1, 2, 3, 4]) {
       const current = bars[index]!;
       bars[index] = {
@@ -121,8 +121,8 @@ describe("assessDeeppro3Window", () => {
 
   it("does not buy when the time graph has more OFFER touches", () => {
     const bars = buyWindow();
-    bars[0] = bar(9, 15, 99.2, 100.4, 99.1, 99.5, 110, 90);
-    bars[1] = bar(9, 30, 99.2, 100.2, 99.1, 99.4, 110, 90);
+    bars[0] = bar(10, 11, 99.2, 100.4, 99.1, 99.5, 110, 90);
+    bars[1] = bar(10, 12, 99.2, 100.2, 99.1, 99.4, 110, 90);
     const assessment = assessDeeppro3Window(bars, DATE);
     expect(assessment.climbing).toBe(true);
     expect(assessment.stockTime.offer).toBeGreaterThan(assessment.stockTime.bid);
@@ -134,7 +134,7 @@ describe("evaluateDeeppro3Day", () => {
   it("enters BUY at 10:15 and squares off on the next favourable mid", () => {
     const snapshots = [
       ...buyWindow(),
-      bar(10, 30, 102, 102.6, 101.6, 102.4, 110, 90),
+      bar(10, 16, 102, 102.6, 101.6, 102.4, 110, 90),
     ];
     const day = evaluateDeeppro3Day(snapshots, DATE);
     expect(day.signals).toHaveLength(1);
@@ -143,19 +143,19 @@ describe("evaluateDeeppro3Day", () => {
     expect(signal.timeIst).toBe("10:15");
     expect(signal.price).toBeCloseTo(101.55, 2);
     expect(signal.exit?.exitReason).toBe("target");
-    expect(signal.exit?.timeIst).toBe("10:30");
+    expect(signal.exit?.timeIst).toBe("10:16");
     expect(signal.exit?.targetHit).toBe(true);
   });
 
   it("arms breakeven at 0.3% and exits when mid returns to entry", () => {
     const snapshots = [
       ...buyWindow(),
-      bar(10, 30, 101.8, 102.1, 101.7, 101.9, 110, 90),
-      bar(10, 45, 101.6, 101.7, 101.3, 101.5, 110, 90),
+      bar(10, 16, 101.8, 102.1, 101.7, 101.9, 110, 90),
+      bar(10, 17, 101.6, 101.7, 101.3, 101.5, 110, 90),
     ];
     const signal = evaluateDeeppro3Day(snapshots, DATE).signals[0]!;
     expect(signal.exit?.exitReason).toBe("breakeven");
-    expect(signal.exit?.timeIst).toBe("10:45");
+    expect(signal.exit?.timeIst).toBe("10:17");
     expect(signal.exit?.breakevenArmPct).toBe(config.deeppro3.breakevenArmPct);
   });
 
@@ -184,29 +184,69 @@ describe("evaluateDeeppro3Day", () => {
   it("returns a simulator decision for the watchlist path", () => {
     const decision = evaluateDeeppro3Decision(sellWindow(), DATE);
     expect(decision?.decision).toBe("SELL");
-    expect(decision?.signals[0]?.scenarioKey).toBe("deeppro3 sell last hour");
+    expect(decision?.signals[0]?.scenarioKey).toBe("deeppro3 sell 5m");
     expect(decision?.signals[0]?.timeIst).toBe("10:15");
   });
 
-  it("uses the last hour of 15m bars ending at the simulator time", () => {
-    const afternoon = [
-      bar(12, 15, 100, 100.2, 99.0, 99.5, 110, 90),
-      bar(12, 30, 99.6, 99.8, 98.8, 99.4, 110, 90),
-      bar(12, 45, 99.5, 101.2, 99.4, 100.8, 101.0, 90),
-      bar(13, 0, 100.9, 101.1, 100.0, 100.8, 101.05, 90),
-      bar(13, 15, 101.0, 102.2, 100.9, 102.0, 102.0, 90),
+  it("uses the last 5 one-minute bars ending at the simulator time", () => {
+    const window = [
+      bar(12, 11, 100, 100.2, 99.0, 99.5, 110, 90),
+      bar(12, 12, 99.6, 99.8, 98.8, 99.4, 110, 90),
+      bar(12, 13, 99.5, 101.2, 99.4, 100.8, 101.0, 90),
+      bar(12, 14, 100.9, 101.1, 100.0, 100.8, 101.05, 90),
+      bar(12, 15, 101.0, 102.2, 100.9, 102.0, 102.0, 90),
     ];
-    const ready = assessDeeppro3Window(afternoon, DATE);
-    expect(ready.windowStartIst).toBe("12:15");
-    expect(ready.windowEndIst).toBe("13:15");
+    const ready = assessDeeppro3Window(window, DATE, undefined, 5);
+    expect(ready.windowStartIst).toBe("12:11");
+    expect(ready.windowEndIst).toBe("12:15");
     expect(ready.side).toBe("BUY");
 
-    const tooEarly = assessDeeppro3Window(afternoon.slice(0, 4), DATE);
+    const tooEarly = assessDeeppro3Window(window.slice(0, 4), DATE, undefined, 5);
     expect(tooEarly.ready).toBe(false);
 
-    const day = evaluateDeeppro3Day(afternoon, DATE);
+    const day = evaluateDeeppro3Day(window, DATE, { lookbackMinutes: 5 });
     expect(day.signals).toHaveLength(1);
-    expect(day.signals[0]?.timeIst).toBe("13:15");
-    expect(day.signals[0]?.scenarioKey).toBe("buy_last_hour");
+    expect(day.signals[0]?.timeIst).toBe("12:15");
+    expect(day.signals[0]?.scenarioKey).toBe("buy_5m");
+  });
+
+  it("suggests BUY from the last 1 minute when that candle qualifies", () => {
+    const minute = [bar(10, 20, 100, 100.2, 99.0, 100.8, 100.1, 90)];
+    const assessment = assessDeeppro3Window(minute, DATE, undefined, 1);
+    expect(assessment.ready).toBe(true);
+    expect(assessment.stockAfter).toEqual({ bid: 1, offer: 0 });
+    expect(assessment.climbing).toBe(true);
+    expect(assessment.side).toBe("BUY");
+
+    const day = evaluateDeeppro3Day(minute, DATE, { lookbackMinutes: 1 });
+    expect(day.signals[0]?.scenarioKey).toBe("buy_1m");
+    expect(day.signals[0]?.timeIst).toBe("10:20");
+  });
+
+  it("changes the suggestion when the window selector changes", () => {
+    const bars = buyWindow();
+    expect(assessDeeppro3Window(bars, DATE, undefined, 5).side).toBe("BUY");
+    const lastMinute = assessDeeppro3Window(bars, DATE, bars[4], 1);
+    expect(lastMinute.ready).toBe(true);
+    expect(lastMinute.side).toBeNull();
+  });
+
+  it("reads the last 10 one-minute bars when that window is selected", () => {
+    const ten = [
+      bar(10, 6, 100, 100.2, 99.0, 99.5, 110, 90),
+      bar(10, 7, 99.6, 99.8, 98.8, 99.4, 110, 90),
+      bar(10, 8, 99.5, 101.2, 99.4, 100.8, 101.0, 90),
+      bar(10, 9, 100.9, 101.1, 100.0, 100.8, 101.05, 90),
+      bar(10, 10, 101.0, 102.2, 100.9, 101.4, 102.0, 90),
+      ...buyWindow(),
+    ];
+    expect(assessDeeppro3Window(ten.slice(0, 9), DATE, undefined, 10).ready).toBe(false);
+    const ready = assessDeeppro3Window(ten, DATE, undefined, 10);
+    expect(ready.windowStartIst).toBe("10:06");
+    expect(ready.windowEndIst).toBe("10:15");
+    expect(ready.side).toBe("BUY");
+    expect(evaluateDeeppro3Day(ten, DATE, { lookbackMinutes: 10 }).signals[0]?.scenarioKey).toBe(
+      "buy_10m",
+    );
   });
 });

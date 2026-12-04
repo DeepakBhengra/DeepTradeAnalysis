@@ -26,6 +26,10 @@ import {
   FAVOURABLE_RULE_SYMBOL,
   isFavourableSymbolRuleVariant,
 } from "../utils/favourableSymbolRule";
+import {
+  useDeeppro3Lookback,
+  type Deeppro3LookbackMinutes,
+} from "../utils/deeppro3Lookback";
 import { DAY_SCAN_LIVE_REFRESH_UNTIL_IST, todayIstDateKey } from "../utils/istTime";
 import { isSamcoRuleVariant } from "../utils/samcoRuleVariant";
 import { readLocalStorage, writeLocalStorage } from "../utils/safeStorage";
@@ -77,6 +81,7 @@ function isSingleSymbolDayScanVariant(variant: DayScanRuleVariant): boolean {
 function descriptionForVariant(
   variant: DayScanRuleVariant,
   profitPct: number,
+  deeppro3Lookback: number,
 ): string {
   const label = DAY_SCAN_RULE_VARIANT_LABEL[variant];
   const universe = `${SECTOR_WATCHLIST_SIZE} liquid NSE stocks (Bank, IT, Metal, Insurance, Automobile, Health, Energy, FMCG, Finance, Infra, Consumer, Telecom, Defence)`;
@@ -95,7 +100,7 @@ function descriptionForVariant(
     case "deeppro2":
       return `Scans ${universe} with ${label} — same SMI cross logic as Deeppro1 on 5-minute candles (Stch Mtm 10,3,3) until 11:45 IST. Exits: ${profitPct}% target, breakeven after 0.3% then return to entry, opposite-cross flip (also opens the new side if ≤ 11:45), or forced 15:00 exit. May take several minutes depending on Kite response time.${liveRefresh}`;
     case "deeppro3":
-      return `Scans ${universe} with ${label}. At each 15-minute bar it reads the last 1 hour. BUY when that hour has more BID touches than OFFER touches on stock-vs-after, more BB-upper proximity than BB-lower, and a climbing stock-vs-time path with more BID touches than OFFER touches. SELL is the opposite. One position at a time. Exits: ${profitPct}% target, breakeven after 0.3% then return to entry, or forced 15:00 exit. May take several minutes depending on Kite response time.${liveRefresh}`;
+      return `Scans ${universe} with ${label} on 1-minute candles. The window selector uses the last ${deeppro3Lookback === 1 ? "1 minute" : `${deeppro3Lookback} minutes`}. BUY when that window has more BID touches than OFFER touches, more BB-upper proximity than BB-lower, and price is rising. SELL is the opposite. One position at a time. Exits: ${profitPct}% target, breakeven after 0.3% then return to entry, or forced 15:00 exit. May take several minutes depending on Kite response time.${liveRefresh}`;
     case "rulePnb":
       return `Scans PNB only with ${label} — a separate RSI/SMI/BB proximity rule from the PNB favourable profit-range study (BUY quality / SELL quality / BUY extended, entry before 14:00 IST). Not mixed with Deepak or Deeppro and not applied to other stocks.${liveRefresh}`;
     case "ruleSunpharma":
@@ -159,6 +164,7 @@ export function DeepakDayScanWidget({
 }: DeepakDayScanWidgetProps) {
   const [date, setDate] = useState(todayIstDateKey);
   const [variant, setVariant] = useState<DayScanRuleVariant>(readStoredVariant);
+  const [deeppro3Lookback, setDeeppro3Lookback] = useDeeppro3Lookback();
   const [entryPriceMinInput, setEntryPriceMinInput] = useState(() =>
     readStoredPrice(ENTRY_MIN_STORAGE_KEY, DEFAULT_DAY_SCAN_ENTRY_PRICE_MIN),
   );
@@ -168,7 +174,7 @@ export function DeepakDayScanWidget({
   const [watchlistExpanded, setWatchlistExpanded] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
   const { data, loading, loadingElapsedSec, error, info, run, stop, reset } =
-    useVariantDayScan(variant);
+    useVariantDayScan(variant, deeppro3Lookback);
   const {
     profitPct,
     setProfitPct,
@@ -264,6 +270,16 @@ export function DeepakDayScanWidget({
     entryPriceMax,
   ]);
 
+  const handleDeeppro3LookbackChange = (minutes: Deeppro3LookbackMinutes) => {
+    setDeeppro3Lookback(minutes);
+  };
+
+  useEffect(() => {
+    hasRunRef.current = false;
+    setHasStarted(false);
+    reset();
+  }, [deeppro3Lookback, reset]);
+
   const handleVariantChange = (next: DayScanRuleVariant) => {
     if (next === variant) {
       return;
@@ -330,7 +346,9 @@ export function DeepakDayScanWidget({
             void setProfitPct(next);
           }}
           profitPctDisabled={profitPctSaving}
-          description={descriptionForVariant(variant, profitPct)}
+          deeppro3Lookback={deeppro3Lookback}
+          onDeeppro3LookbackChange={handleDeeppro3LookbackChange}
+          description={descriptionForVariant(variant, profitPct, deeppro3Lookback)}
         />
 
         {!isSingleSymbolDayScanVariant(variant) && (

@@ -1,10 +1,18 @@
-export type ChartInterval = "15m" | "5m";
+export type ChartInterval = "15m" | "5m" | "1m";
 
 export function intervalMinutes(interval: ChartInterval): number {
+  if (interval === "1m") {
+    return 1;
+  }
   return interval === "5m" ? 5 : 15;
 }
 
-export function kiteHistoricalInterval(interval: ChartInterval): "5minute" | "15minute" {
+export function kiteHistoricalInterval(
+  interval: ChartInterval,
+): "minute" | "5minute" | "15minute" {
+  if (interval === "1m") {
+    return "minute";
+  }
   return interval === "5m" ? "5minute" : "15minute";
 }
 

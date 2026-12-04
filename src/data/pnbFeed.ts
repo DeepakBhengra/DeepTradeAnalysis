@@ -276,11 +276,23 @@ function getHistoricalWindow(range: ChartQueryOptions["range"]): {
   };
 }
 
-function getHistoricalWindowForDate(analysisDate: string): {
+function warmupDaysFor(interval: ChartInterval | undefined): number {
+  // One-minute history only needs enough bars for BB(20). A few sessions
+  // covers weekends without pulling a month of minute candles per symbol.
+  if (interval === "1m") {
+    return 3;
+  }
+  return config.sidewaysTrend.warmupDays;
+}
+
+function getHistoricalWindowForDate(
+  analysisDate: string,
+  interval?: ChartInterval,
+): {
   from: string;
   to: string;
 } {
-  const warmupDays = config.sidewaysTrend.warmupDays;
+  const warmupDays = warmupDaysFor(interval);
   const analysisStart = new Date(`${analysisDate}T09:15:00+05:30`);
   const fromDate = new Date(
     analysisStart.getTime() - warmupDays * 24 * 60 * 60 * 1000,
@@ -293,11 +305,15 @@ function getHistoricalWindowForDate(analysisDate: string): {
   };
 }
 
-function getHistoricalWindowForDateRange(fromDate: string, toDate: string): {
+function getHistoricalWindowForDateRange(
+  fromDate: string,
+  toDate: string,
+  interval?: ChartInterval,
+): {
   from: string;
   to: string;
 } {
-  const warmupDays = config.sidewaysTrend.warmupDays;
+  const warmupDays = warmupDaysFor(interval);
   const rangeStart = new Date(`${fromDate}T09:15:00+05:30`);
   const warmedFrom = new Date(
     rangeStart.getTime() - warmupDays * 24 * 60 * 60 * 1000,
@@ -312,11 +328,15 @@ function getHistoricalWindowForDateRange(fromDate: string, toDate: string): {
 
 function resolveFetchWindow(options: ChartQueryOptions): { from: string; to: string } {
   if (options.fromDate && options.toDate) {
-    return getHistoricalWindowForDateRange(options.fromDate, options.toDate);
+    return getHistoricalWindowForDateRange(
+      options.fromDate,
+      options.toDate,
+      options.interval,
+    );
   }
 
   if (options.analysisDate) {
-    return getHistoricalWindowForDate(options.analysisDate);
+    return getHistoricalWindowForDate(options.analysisDate, options.interval);
   }
 
   return getHistoricalWindow(options.range ?? "5d");
@@ -505,8 +525,8 @@ export async function fetchPnbCandles(
   const segment = resolveSegment(tradingSymbol, options.segment);
   const interval = options.interval ?? config.interval;
 
-  if (interval !== "15m" && interval !== "5m") {
-    throw new Error("Only 15m and 5m intervals are supported");
+  if (interval !== "15m" && interval !== "5m" && interval !== "1m") {
+    throw new Error("Only 1m, 5m, and 15m intervals are supported");
   }
 
   const kite = getKiteClient();

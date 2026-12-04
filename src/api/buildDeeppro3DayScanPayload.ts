@@ -4,6 +4,8 @@ import { buildIndicatorSnapshots } from "../indicators/compute.js";
 import {
   deeppro3SignalToTradeSignal,
   evaluateDeeppro3Day,
+  parseDeeppro3LookbackMinutes,
+  type Deeppro3LookbackMinutes,
 } from "../rules/deeppro3Decision.js";
 import {
   getSectorRank,
@@ -75,6 +77,7 @@ function sortTrades(trades: DeepakDayScanTrade[]): DeepakDayScanTrade[] {
 async function scanSymbol(
   entry: SectorWatchlistEntry,
   date: string,
+  lookbackMinutes: Deeppro3LookbackMinutes,
 ): Promise<{ trades: DeepakDayScanTrade[]; error: DeepakDayScanError | null }> {
   try {
     const dashboardSymbol = resolveDashboardSymbol(entry.tradingSymbol);
@@ -85,7 +88,7 @@ async function scanSymbol(
         segment: dashboardSymbol.segment,
         fromDate: date,
         toDate: date,
-        interval: "15m",
+        interval: "1m",
         kiteRetries: config.dayScanKiteRetries,
       }),
       entry.tradingSymbol,
@@ -93,6 +96,7 @@ async function scanSymbol(
     const snapshots = buildIndicatorSnapshots(candles);
     const day = evaluateDeeppro3Day(snapshots, date, {
       squareOffPct: getSamcoProfitPct(),
+      lookbackMinutes,
     });
 
     return {
@@ -140,11 +144,12 @@ async function scanSymbol(
 }
 
 /**
- * Day Scan for Deeppro3 — trailing 1 hour of 15m bars, BID/OFFER touches,
- * BB proximity, and climb/fall, on the full sector watchlist.
+ * Day Scan for Deeppro3 — last 1, 5, or 10 one-minute bars, BID/OFFER touches,
+ * BB proximity, and rise/fall, on the full sector watchlist.
  */
 export async function buildDeeppro3DayScanPayload(input: {
   date: string;
+  lookbackMinutes?: number | string;
 }): Promise<DeepakDayScanPayload> {
   const dateError = validateDayScanDate(input.date);
   if (dateError) {
@@ -154,10 +159,11 @@ export async function buildDeeppro3DayScanPayload(input: {
   const trades: DeepakDayScanTrade[] = [];
   const errors: DeepakDayScanError[] = [];
 
+  const lookbackMinutes = parseDeeppro3LookbackMinutes(input.lookbackMinutes);
   const { results, skippedEntries, abortReason } = await runBatchedSectorScan({
     entries: SECTOR_WATCHLIST,
     label: "deeppro3-day-scan",
-    scan: (entry) => scanSymbol(entry, input.date),
+    scan: (entry) => scanSymbol(entry, input.date, lookbackMinutes),
     resolveError: (result) => result.error?.error ?? null,
   });
 
