@@ -9,6 +9,7 @@ import { evaluateDeepakWatchPartyDecision } from "../rules/deepakWatchParty.js";
 import { evaluateDeepproDecision } from "../rules/deepproDecision.js";
 import { evaluateDeeppro1Decision } from "../rules/deeppro1Decision.js";
 import { evaluateDeeppro2Decision } from "../rules/deeppro2Decision.js";
+import { evaluateDeeppro3Decision } from "../rules/deeppro3Decision.js";
 import {
   evaluateFavourableSymbolDecision,
 } from "../rules/favourableSymbolRule.js";
@@ -200,6 +201,10 @@ function evaluateRuleVariant(
       });
     case "deeppro2":
       return evaluateDeeppro2Decision(snapshots, date, {
+        squareOffPct: getSamcoProfitPct(),
+      });
+    case "deeppro3":
+      return evaluateDeeppro3Decision(snapshots, date, {
         squareOffPct: getSamcoProfitPct(),
       });
     case "rulePnb":

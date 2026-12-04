@@ -649,6 +649,7 @@ export type DayScanStrategy =
   | "deeppro"
   | "deeppro1"
   | "deeppro2"
+  | "deeppro3"
   | "rulePnb"
   | "ruleSunpharma"
   | "ruleLtm"

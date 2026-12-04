@@ -1,0 +1,176 @@
+import { describe, expect, it } from "vitest";
+
+import { config } from "../../src/config.js";
+import {
+  assessDeeppro3Window,
+  candleTouchSide,
+  evaluateDeeppro3Day,
+  evaluateDeeppro3Decision,
+} from "../../src/rules/deeppro3Decision.js";
+import type { IndicatorSnapshot } from "../../src/types.js";
+
+const DATE = "2026-12-04";
+
+function bar(
+  hour: number,
+  minute: number,
+  open: number,
+  high: number,
+  low: number,
+  close: number,
+  upper: number,
+  lower: number,
+): IndicatorSnapshot {
+  return {
+    timestamp: new Date(
+      `${DATE}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:00+05:30`,
+    ),
+    open,
+    high,
+    low,
+    close,
+    bollinger: { upper, middle: (upper + lower) / 2, lower },
+    rsi: 50,
+    macd: { macdLine: 0, signalLine: 0, histogram: 0 },
+  };
+}
+
+function buyWindow(): IndicatorSnapshot[] {
+  return [
+    bar(9, 15, 100, 100.2, 99.0, 99.5, 110, 90),
+    bar(9, 30, 99.6, 99.8, 98.8, 99.4, 110, 90),
+    bar(9, 45, 99.5, 101.2, 99.4, 100.8, 101.0, 90),
+    bar(10, 0, 100.9, 101.1, 100.0, 100.8, 101.05, 90),
+    bar(10, 15, 101.0, 102.2, 100.9, 102.0, 102.0, 90),
+  ];
+}
+
+function sellWindow(): IndicatorSnapshot[] {
+  return [
+    bar(9, 15, 102, 103.2, 101.9, 101.2, 120, 90),
+    bar(9, 30, 101.0, 102.0, 100.8, 100.4, 120, 100.7),
+    bar(9, 45, 100.2, 101.0, 100.0, 99.5, 120, 100.1),
+    bar(10, 0, 99.4, 100.2, 99.2, 99.0, 120, 90),
+    bar(10, 15, 98.8, 99.6, 98.6, 98.2, 120, 98.7),
+  ];
+}
+
+describe("candleTouchSide", () => {
+  it("calls BID when the bar reaches farther below the open", () => {
+    expect(candleTouchSide({ open: 100, high: 100.2, low: 99 })).toBe("BID");
+  });
+
+  it("calls OFFER when the bar reaches farther above the open", () => {
+    expect(candleTouchSide({ open: 100, high: 101.2, low: 99.9 })).toBe("OFFER");
+  });
+
+  it("skips an equal reach", () => {
+    expect(candleTouchSide({ open: 100, high: 101, low: 99 })).toBeNull();
+  });
+});
+
+describe("assessDeeppro3Window", () => {
+  it("buys when BID touches lead both graphs, BB upper leads, and price climbs", () => {
+    const assessment = assessDeeppro3Window(buyWindow(), DATE);
+    expect(assessment.ready).toBe(true);
+    expect(assessment.stockAfter).toEqual({ bid: 3, offer: 1 });
+    expect(assessment.stockTime).toEqual({ bid: 3, offer: 2 });
+    expect(assessment.bbUpper).toBe(3);
+    expect(assessment.bbLower).toBe(0);
+    expect(assessment.climbing).toBe(true);
+    expect(assessment.side).toBe("BUY");
+    expect(assessment.entryTimeIst).toBe("10:15");
+  });
+
+  it("sells when OFFER touches lead, BB lower leads, and price falls", () => {
+    const assessment = assessDeeppro3Window(sellWindow(), DATE);
+    expect(assessment.stockAfter).toEqual({ bid: 0, offer: 4 });
+    expect(assessment.stockTime).toEqual({ bid: 0, offer: 5 });
+    expect(assessment.bbLower).toBeGreaterThan(assessment.bbUpper);
+    expect(assessment.falling).toBe(true);
+    expect(assessment.side).toBe("SELL");
+  });
+
+  it("waits until the 10:15 candle exists", () => {
+    const assessment = assessDeeppro3Window(buyWindow().slice(0, 4), DATE);
+    expect(assessment.ready).toBe(false);
+    expect(assessment.side).toBeNull();
+  });
+
+  it("does not buy when BB lower proximity leads", () => {
+    const bars = buyWindow();
+    bars[0] = bar(9, 15, 100, 100.2, 99.0, 99.5, 200, 99.1);
+    for (const index of [1, 2, 3, 4]) {
+      const current = bars[index]!;
+      bars[index] = {
+        ...current,
+        bollinger: { ...current.bollinger, upper: 200 },
+      };
+    }
+    expect(assessDeeppro3Window(bars, DATE).side).toBeNull();
+  });
+
+  it("does not buy when the time graph has more OFFER touches", () => {
+    const bars = buyWindow();
+    bars[0] = bar(9, 15, 99.2, 100.4, 99.1, 99.5, 110, 90);
+    bars[1] = bar(9, 30, 99.2, 100.2, 99.1, 99.4, 110, 90);
+    const assessment = assessDeeppro3Window(bars, DATE);
+    expect(assessment.climbing).toBe(true);
+    expect(assessment.stockTime.offer).toBeGreaterThan(assessment.stockTime.bid);
+    expect(assessment.side).toBeNull();
+  });
+});
+
+describe("evaluateDeeppro3Day", () => {
+  it("enters BUY at 10:15 and squares off on the next favourable mid", () => {
+    const snapshots = [
+      ...buyWindow(),
+      bar(10, 30, 102, 102.6, 101.6, 102.4, 110, 90),
+    ];
+    const day = evaluateDeeppro3Day(snapshots, DATE);
+    expect(day.signals).toHaveLength(1);
+    const signal = day.signals[0]!;
+    expect(signal.side).toBe("BUY");
+    expect(signal.timeIst).toBe("10:15");
+    expect(signal.price).toBeCloseTo(101.55, 2);
+    expect(signal.exit?.exitReason).toBe("target");
+    expect(signal.exit?.timeIst).toBe("10:30");
+    expect(signal.exit?.targetHit).toBe(true);
+  });
+
+  it("arms breakeven at 0.3% and exits when mid returns to entry", () => {
+    const snapshots = [
+      ...buyWindow(),
+      bar(10, 30, 101.8, 102.1, 101.7, 101.9, 110, 90),
+      bar(10, 45, 101.6, 101.7, 101.3, 101.5, 110, 90),
+    ];
+    const signal = evaluateDeeppro3Day(snapshots, DATE).signals[0]!;
+    expect(signal.exit?.exitReason).toBe("breakeven");
+    expect(signal.exit?.timeIst).toBe("10:45");
+    expect(signal.exit?.breakevenArmPct).toBe(config.deeppro3.breakevenArmPct);
+  });
+
+  it("stays open before 15:00 when the target is not hit", () => {
+    const signal = evaluateDeeppro3Day(buyWindow(), DATE).signals[0]!;
+    expect(signal.exit).toBeNull();
+  });
+
+  it("forces an exit on the 15:00 candle", () => {
+    const snapshots = [
+      ...buyWindow(),
+      bar(11, 0, 101.5, 101.7, 101.4, 101.55, 110, 90),
+      bar(15, 0, 101.5, 101.7, 101.4, 101.55, 110, 90),
+    ];
+    const signal = evaluateDeeppro3Day(snapshots, DATE).signals[0]!;
+    expect(signal.exit?.exitReason).toBe("eod");
+    expect(signal.exit?.timeIst).toBe("15:00");
+    expect(signal.exit?.targetHit).toBe(false);
+  });
+
+  it("returns a simulator decision for the watchlist path", () => {
+    const decision = evaluateDeeppro3Decision(sellWindow(), DATE);
+    expect(decision?.decision).toBe("SELL");
+    expect(decision?.signals[0]?.scenarioKey).toBe("deeppro3 sell morning");
+    expect(decision?.signals[0]?.timeIst).toBe("10:15");
+  });
+});
