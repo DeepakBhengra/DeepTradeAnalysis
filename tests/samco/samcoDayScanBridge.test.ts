@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  dayScanVariantToSamcoRuleVariant,
   dayScanVariantToSamcoStrategy,
   ingestDayScanTrades,
   latestClosedSessionCandleIst,
@@ -166,6 +167,26 @@ describe("ingestDayScanTrades", () => {
     expect(
       getDayScanSignalSourceSummary(new Date("2026-08-11T22:00:00+05:30")).date,
     ).toBeNull();
+  });
+
+  it("maps the combined simulator variant onto Samco deepak+deepak2", () => {
+    expect(dayScanVariantToSamcoStrategy("all")).toBe("deepak");
+    expect(dayScanVariantToSamcoRuleVariant("all")).toBe("deepak+deepak2");
+    const snapshot = ingestDayScanTrades({
+      date: "2026-06-29",
+      variant: "all",
+      trades: [
+        {
+          tradingSymbol: "INFY",
+          side: "SELL",
+          entryTimeIst: "09:15",
+          entryPrice: 1500,
+        },
+      ],
+    });
+    expect(snapshot.variant).toBe("deepak+deepak2");
+    expect(snapshot.strategy).toBe("deepak");
+    expect(snapshot.trades).toHaveLength(1);
   });
 
   it("rejects unsupported Day Scan variants", () => {

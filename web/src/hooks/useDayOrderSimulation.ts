@@ -1,18 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useDayScanSimulationContext } from "../context/DayScanSimulationContext";
-import type { DayOrderPortfolio, DayOrderRunSettings, DayOrderSimStatus } from "../types/dayOrder";
-import { DEFAULT_DAY_ORDER_RUN_SETTINGS } from "../types/dayOrder";
-import { catchUpDayOrderPortfolio } from "../utils/dayOrderCatchUp";
+import type { DayOrderRunSettings, DayOrderSimStatus } from "../types/dayOrder";
 import {
+  applyDayOrderVisibleFrame,
   closeDayOrderPositionAtMark,
   computeDayOrderPnL,
   createInitialDayOrderPortfolio,
   marksMapFromSimulation,
-  processDayOrderTick,
   validateDayOrderRunSettings,
 } from "../utils/dayOrderEngine";
 import type { DayScanSimulationMark } from "../types/backtest";
+import type { DayOrderPortfolio } from "../types/dayOrder";
 
 interface UseDayOrderSimulationResult {
   orderDate: string;
@@ -28,6 +27,7 @@ interface UseDayOrderSimulationResult {
   runSettings: DayOrderRunSettings;
   setRunSettings: (settings: DayOrderRunSettings) => void;
   settingsError: string | null;
+  setTradingSymbols: (symbols: string[]) => void;
   start: () => void;
   stop: () => void;
   /** Voluntarily exit an open position at the current mark mid. */
@@ -36,6 +36,7 @@ interface UseDayOrderSimulationResult {
 
 function getStartBlockedReason(
   scanStatus: string,
+  hasFrame: boolean,
   dateMismatch: boolean,
   settingsError: string | null,
 ): string | null {
@@ -45,10 +46,36 @@ function getStartBlockedReason(
   if (settingsError != null) {
     return settingsError;
   }
-  if (scanStatus === "idle" || scanStatus === "loading") {
+  if (!hasFrame && (scanStatus === "idle" || scanStatus === "loading")) {
     return "Start Day Scan Simulator with the same date first.";
   }
   return null;
+}
+
+function preserveManualExits(
+  next: DayOrderPortfolio,
+  previous: DayOrderPortfolio,
+): DayOrderPortfolio {
+  let portfolio = next;
+  for (const fill of previous.fills) {
+    if (fill.kind !== "exit" || fill.exitReason !== "manual") {
+      continue;
+    }
+    const stillOpen = portfolio.openPositions.some(
+      (position) => position.signalKey === fill.signalKey,
+    );
+    if (!stillOpen) {
+      continue;
+    }
+    portfolio = closeDayOrderPositionAtMark(
+      portfolio,
+      fill.signalKey,
+      fill.price,
+      fill.timeIst,
+      fill.sessionIndex,
+    );
+  }
+  return portfolio;
 }
 
 export function useDayOrderSimulation(): UseDayOrderSimulationResult {
@@ -57,8 +84,12 @@ export function useDayOrderSimulation(): UseDayOrderSimulationResult {
     setAnalysisDate,
     data,
     status: scanStatus,
-    sessionIndex,
     ruleVariant,
+    entryPriceMin,
+    entryPriceMax,
+    quantity,
+    stopLossPct,
+    stopLossError,
   } = useDayScanSimulationContext();
 
   const [orderDate, setOrderDateLocal] = useState(scanDate);
@@ -67,9 +98,21 @@ export function useDayOrderSimulation(): UseDayOrderSimulationResult {
   const [portfolio, setPortfolio] = useState<DayOrderPortfolio>(
     createInitialDayOrderPortfolio,
   );
-  const [runSettings, setRunSettingsState] = useState<DayOrderRunSettings>(
-    DEFAULT_DAY_ORDER_RUN_SETTINGS,
+  const [tradingSymbols, setTradingSymbolsState] = useState<string[]>([]);
+  const [settingsOverride, setSettingsOverride] = useState<DayOrderRunSettings | null>(
+    null,
   );
+  const sharedRunSettings = useMemo<DayOrderRunSettings>(
+    () => ({
+      quantity,
+      minEntryPrice: entryPriceMin,
+      maxEntryPrice: entryPriceMax,
+      stopLossPct,
+      tradingSymbols,
+    }),
+    [entryPriceMax, entryPriceMin, quantity, stopLossPct, tradingSymbols],
+  );
+  const runSettings = settingsOverride ?? sharedRunSettings;
 
   const processedSessionIndexRef = useRef<number | null>(null);
   const statusRef = useRef(status);
@@ -77,20 +120,13 @@ export function useDayOrderSimulation(): UseDayOrderSimulationResult {
   const prevScanStatusRef = useRef(scanStatus);
   const dataRef = useRef(data);
   dataRef.current = data;
-  const sessionIndexRef = useRef(sessionIndex);
-  sessionIndexRef.current = sessionIndex;
-  const scanDateRef = useRef(scanDate);
-  scanDateRef.current = scanDate;
-  const ruleVariantRef = useRef(ruleVariant);
-  ruleVariantRef.current = ruleVariant;
-  const startRequestIdRef = useRef(0);
-  /** Settings locked for the active run (catch-up + live ticks). */
-  const activeSettingsRef = useRef<DayOrderRunSettings>(DEFAULT_DAY_ORDER_RUN_SETTINGS);
 
-  const settingsError = validateDayOrderRunSettings(runSettings);
+  const settingsError =
+    stopLossError ?? validateDayOrderRunSettings(runSettings);
   const dateMismatch = orderDate !== scanDate;
   const startBlockedReason = getStartBlockedReason(
     scanStatus,
+    data != null,
     dateMismatch,
     settingsError,
   );
@@ -106,7 +142,14 @@ export function useDayOrderSimulation(): UseDayOrderSimulationResult {
   );
 
   const setRunSettings = useCallback((settings: DayOrderRunSettings) => {
-    setRunSettingsState(settings);
+    setSettingsOverride(settings);
+  }, []);
+
+  const setTradingSymbols = useCallback((symbols: string[]) => {
+    setTradingSymbolsState(symbols);
+    setSettingsOverride((current) =>
+      current ? { ...current, tradingSymbols: symbols } : current,
+    );
   }, []);
 
   useEffect(() => {
@@ -114,7 +157,6 @@ export function useDayOrderSimulation(): UseDayOrderSimulationResult {
   }, [scanDate]);
 
   const resetPortfolio = useCallback(() => {
-    startRequestIdRef.current += 1;
     setPortfolio(createInitialDayOrderPortfolio());
     processedSessionIndexRef.current = null;
     setCatchingUp(false);
@@ -125,19 +167,17 @@ export function useDayOrderSimulation(): UseDayOrderSimulationResult {
     resetPortfolio();
   }, [orderDate, ruleVariant, resetPortfolio]);
 
-  // Changing qty / price range while idle clears the previous paper book.
+  // The paper book follows the signals currently on the Day Scan Simulator frame.
   useEffect(() => {
-    if (statusRef.current === "idle") {
-      setPortfolio(createInitialDayOrderPortfolio());
-      processedSessionIndexRef.current = null;
+    if (!data || dateMismatch || settingsError) {
+      return;
     }
-  }, [runSettings]);
-
-  useEffect(() => {
-    if (scanStatus === "idle" && statusRef.current !== "idle") {
-      resetPortfolio();
-    }
-  }, [scanStatus, resetPortfolio]);
+    const settings = runSettings;
+    setPortfolio((current) =>
+      preserveManualExits(applyDayOrderVisibleFrame(data, settings), current),
+    );
+    processedSessionIndexRef.current = data.simulation.sessionIndex;
+  }, [data, dateMismatch, runSettings, settingsError]);
 
   const start = useCallback(() => {
     if (statusRef.current === "running" || catchingUp) {
@@ -147,55 +187,18 @@ export function useDayOrderSimulation(): UseDayOrderSimulationResult {
       return;
     }
 
-    const requestId = ++startRequestIdRef.current;
-    const currentIndex = sessionIndexRef.current;
     const currentData = dataRef.current;
-    const date = scanDateRef.current;
-    const variant = ruleVariantRef.current;
     const settings = { ...runSettings };
-    activeSettingsRef.current = settings;
-
-    void (async () => {
-      setCatchingUp(true);
-      setStatus("running");
-      try {
-        // Replay every candle from 09:15 through the current scan candle so
-        // morning entries/exits are never skipped when Order Sim joins late.
-        const caughtUp = await catchUpDayOrderPortfolio({
-          date,
-          variant,
-          throughIndex: currentIndex,
-          currentPayload: currentData,
-          settings,
-        });
-        if (requestId !== startRequestIdRef.current) {
-          return;
-        }
-        processedSessionIndexRef.current = currentIndex;
-        setPortfolio(caughtUp);
-      } catch {
-        if (requestId !== startRequestIdRef.current) {
-          return;
-        }
-        // Fallback: at least trade the current candle.
-        const initial = createInitialDayOrderPortfolio();
-        if (currentData) {
-          processedSessionIndexRef.current = currentIndex;
-          setPortfolio(processDayOrderTick(initial, currentData, settings));
-        } else {
-          processedSessionIndexRef.current = null;
-          setPortfolio(initial);
-        }
-      } finally {
-        if (requestId === startRequestIdRef.current) {
-          setCatchingUp(false);
-        }
-      }
-    })();
+    if (currentData) {
+      setPortfolio((current) =>
+        preserveManualExits(applyDayOrderVisibleFrame(currentData, settings), current),
+      );
+      processedSessionIndexRef.current = currentData.simulation.sessionIndex;
+    }
+    setStatus("running");
   }, [startBlockedReason, catchingUp, runSettings]);
 
   const stop = useCallback(() => {
-    startRequestIdRef.current += 1;
     setCatchingUp(false);
     setStatus("idle");
     processedSessionIndexRef.current = null;
@@ -219,28 +222,6 @@ export function useDayOrderSimulation(): UseDayOrderSimulationResult {
       start();
     }
   }, [scanStatus, dateMismatch, startBlockedReason, start]);
-
-  useEffect(() => {
-    if (statusRef.current !== "running" || catchingUp || !data) {
-      return;
-    }
-
-    if (
-      processedSessionIndexRef.current != null &&
-      sessionIndex < processedSessionIndexRef.current
-    ) {
-      processedSessionIndexRef.current = null;
-    }
-
-    if (processedSessionIndexRef.current === sessionIndex) {
-      return;
-    }
-
-    processedSessionIndexRef.current = sessionIndex;
-    setPortfolio((current) =>
-      processDayOrderTick(current, data, activeSettingsRef.current),
-    );
-  }, [data, sessionIndex, catchingUp]);
 
   useEffect(() => {
     if (statusRef.current === "running" && !catchingUp && scanStatus === "complete") {
@@ -303,6 +284,7 @@ export function useDayOrderSimulation(): UseDayOrderSimulationResult {
     runSettings,
     setRunSettings,
     settingsError,
+    setTradingSymbols,
     start,
     stop,
     closePosition,

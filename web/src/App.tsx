@@ -27,11 +27,11 @@ const subtitles: Record<AppWidget, string> = {
   dayScanPostMortem:
     "Day-scan a session date with any rule variant, then grade signal stocks vs the session path.",
   dayScanSimulator:
-    "Replay any Day Scan rule variant candle-by-candle. Today's Start opens the latest candle before now; earlier dates begin at 09:15 IST.",
+    "Replay any Day Scan rule variant candle-by-candle. Date, rule, entry range, profit %, stop-loss, and quantity are shared with Day Order Simulator and Samco Trading.",
   dayOrderSimulator:
-    "Auto paper-trade Day Scan entry/exit signals for the selected rule variant with ₹1,00,00,000 capital; set quantity and entry price range per date run. Starts automatically with Day Scan Simulator.",
+    "Paper-trades the Day Scan Simulator entry and exit signals with ₹1,00,00,000 capital. Settings match Day Scan Simulator and Samco Trading.",
   samcoTrading:
-    "Samco MIS execution fed by Day Scan BUY/SELL/exit signals, with open / executed / rejected order panels.",
+    "Samco MIS execution of the Day Scan Simulator entry and exit signals. Settings match Day Scan Simulator and Day Order Simulator.",
 };
 
 function readStoredTab(): AppWidget {
@@ -127,8 +127,8 @@ export function App() {
       <DayScanSimulationProvider>
         <DayScanSimulatorWidget isActive={activeWidget === "dayScanSimulator"} />
         <DayOrderSimulatorWidget isActive={activeWidget === "dayOrderSimulator"} />
+        <SamcoTradingWidget isActive={activeWidget === "samcoTrading"} />
       </DayScanSimulationProvider>
-      <SamcoTradingWidget isActive={activeWidget === "samcoTrading"} />
     </div>
   );
 }

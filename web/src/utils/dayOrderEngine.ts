@@ -512,6 +512,55 @@ function processStopLossExits(
   return next;
 }
 
+/**
+ * Paper book for the signals visible on the current Day Scan Simulator frame.
+ * Opens every in-range entry at or before the simulated time, then applies the
+ * frame's exits (targets, flips, and the stop-loss overlay). Cash from an
+ * earlier exit is released before a later entry. No second stop-loss pass —
+ * the frame already contains the stop-loss exit the scan table shows.
+ */
+export function applyDayOrderVisibleFrame(
+  payload: DayScanSimulationPayload,
+  settings: DayOrderRunSettings = DEFAULT_DAY_ORDER_RUN_SETTINGS,
+): DayOrderPortfolio {
+  const simulatedTimeIst = payload.simulation.simulatedTimeIst;
+  const sessionIndex = payload.simulation.sessionIndex;
+  const times = new Set<string>();
+
+  for (const entry of payload.entries) {
+    if (compareTimeIst(entry.entryTimeIst, simulatedTimeIst) <= 0) {
+      times.add(entry.entryTimeIst);
+    }
+  }
+  for (const exit of payload.exits) {
+    if (compareTimeIst(exit.exitTimeIst, simulatedTimeIst) <= 0) {
+      times.add(exit.exitTimeIst);
+    }
+  }
+
+  const ordered = [...times].sort(compareTimeIst);
+  let portfolio = createInitialDayOrderPortfolio();
+
+  for (const time of ordered) {
+    const exitsNow = payload.exits.filter((exit) => exit.exitTimeIst === time);
+    const priorExits = exitsNow.filter((exit) => exit.entryTimeIst !== time);
+    const sameBarExits = exitsNow.filter((exit) => exit.entryTimeIst === time);
+    const entriesNow = payload.entries.filter((entry) => entry.entryTimeIst === time);
+
+    portfolio = processExits(portfolio, priorExits, sessionIndex);
+    portfolio = processEntries(
+      portfolio,
+      entriesNow,
+      sessionIndex,
+      time,
+      settings,
+    );
+    portfolio = processExits(portfolio, sameBarExits, sessionIndex);
+  }
+
+  return portfolio;
+}
+
 export function processDayOrderTick(
   portfolio: DayOrderPortfolio,
   payload: DayScanSimulationPayload,

@@ -5,21 +5,11 @@ import { DayOrderPortfolioPanel } from "../components/DayOrderPortfolioPanel";
 import { Deeppro1ProfitPctSelect } from "../components/Deeppro1ProfitPctSelect";
 import { useDayScanSimulationContext } from "../context/DayScanSimulationContext";
 import { useDayOrderSimulation } from "../hooks/useDayOrderSimulation";
-import { useSamcoProfitPct } from "../hooks/useSamcoProfitPct";
-import {
-  DEFAULT_DAY_ORDER_RUN_SETTINGS,
-  MAX_ENTRY_PRICE,
-  MIN_ENTRY_PRICE,
-  ORDER_QUANTITY,
-} from "../types/dayOrder";
 import {
   DAY_SCAN_SIMULATION_VARIANT_OPTIONS,
   type DayScanSimulationVariant,
 } from "../utils/dayScanSimulationVariant";
-import {
-  formatDayOrderRunSettings,
-  parseDayOrderRunSettingsInput,
-} from "../utils/dayOrderRunSettings";
+import { parseTradingSymbolsText } from "../utils/dayOrderRunSettings";
 
 interface DayOrderSimulatorWidgetProps {
   isActive: boolean;
@@ -54,6 +44,18 @@ export function DayOrderSimulatorWidget({ isActive }: DayOrderSimulatorWidgetPro
     ruleVariant,
     setRuleVariant,
     ruleVariantLabel,
+    entryPriceMinInput,
+    entryPriceMaxInput,
+    setEntryPriceMinInput,
+    setEntryPriceMaxInput,
+    quantityInput,
+    setQuantityInput,
+    stopLossPctInput,
+    setStopLossPctInput,
+    profitPct,
+    setProfitPct,
+    profitPctSaving,
+    sharedSyncNote,
   } = useDayScanSimulationContext();
 
   const {
@@ -68,47 +70,18 @@ export function DayOrderSimulatorWidget({ isActive }: DayOrderSimulatorWidgetPro
     dateMismatch,
     catchingUp,
     runSettings,
-    setRunSettings,
     settingsError,
+    setTradingSymbols,
     start,
     stop,
     closePosition,
   } = useDayOrderSimulation();
 
-  const [quantityText, setQuantityText] = useState(
-    () => formatDayOrderRunSettings(DEFAULT_DAY_ORDER_RUN_SETTINGS).quantityText,
-  );
-  const [minEntryPriceText, setMinEntryPriceText] = useState(
-    () => formatDayOrderRunSettings(DEFAULT_DAY_ORDER_RUN_SETTINGS).minEntryPriceText,
-  );
-  const [maxEntryPriceText, setMaxEntryPriceText] = useState(
-    () => formatDayOrderRunSettings(DEFAULT_DAY_ORDER_RUN_SETTINGS).maxEntryPriceText,
-  );
-  const [stopLossPctText, setStopLossPctText] = useState(
-    () => formatDayOrderRunSettings(DEFAULT_DAY_ORDER_RUN_SETTINGS).stopLossPctText,
-  );
-  const [tradingSymbolsText, setTradingSymbolsText] = useState(
-    () => formatDayOrderRunSettings(DEFAULT_DAY_ORDER_RUN_SETTINGS).tradingSymbolsText,
-  );
-  const {
-    profitPct,
-    setProfitPct,
-    saving: profitPctSaving,
-  } = useSamcoProfitPct(isActive);
+  const [tradingSymbolsText, setTradingSymbolsText] = useState("");
 
   const isRunning = status === "running" || catchingUp;
   const scanBusy = scanStatus === "playing" || scanStatus === "loading";
   const inputsDisabled = isRunning;
-
-  const applyDraftSettings = (next: {
-    quantityText: string;
-    minEntryPriceText: string;
-    maxEntryPriceText: string;
-    stopLossPctText: string;
-    tradingSymbolsText: string;
-  }) => {
-    setRunSettings(parseDayOrderRunSettingsInput(next));
-  };
 
   return (
     <div hidden={!isActive}>
@@ -176,17 +149,8 @@ export function DayOrderSimulatorWidget({ isActive }: DayOrderSimulatorWidgetPro
                 step={1}
                 inputMode="decimal"
                 disabled={inputsDisabled}
-                value={minEntryPriceText}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setMinEntryPriceText(value);
-                  applyDraftSettings({
-                    quantityText,
-                    minEntryPriceText: value,
-                    maxEntryPriceText,
-                    stopLossPctText,
-                  });
-                }}
+                value={entryPriceMinInput}
+                onChange={(event) => setEntryPriceMinInput(event.target.value)}
                 className="w-28 rounded-sm border border-kite-border bg-kite-bg px-2 py-1.5 text-xs text-kite-text focus:border-kite-orange focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
               />
             </label>
@@ -202,17 +166,8 @@ export function DayOrderSimulatorWidget({ isActive }: DayOrderSimulatorWidgetPro
                 step={1}
                 inputMode="decimal"
                 disabled={inputsDisabled}
-                value={maxEntryPriceText}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setMaxEntryPriceText(value);
-                  applyDraftSettings({
-                    quantityText,
-                    minEntryPriceText,
-                    maxEntryPriceText: value,
-                    stopLossPctText,
-                  });
-                }}
+                value={entryPriceMaxInput}
+                onChange={(event) => setEntryPriceMaxInput(event.target.value)}
                 className="w-28 rounded-sm border border-kite-border bg-kite-bg px-2 py-1.5 text-xs text-kite-text focus:border-kite-orange focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
               />
             </label>
@@ -228,17 +183,8 @@ export function DayOrderSimulatorWidget({ isActive }: DayOrderSimulatorWidgetPro
                 step={1}
                 inputMode="numeric"
                 disabled={inputsDisabled}
-                value={quantityText}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setQuantityText(value);
-                  applyDraftSettings({
-                    quantityText: value,
-                    minEntryPriceText,
-                    maxEntryPriceText,
-                    stopLossPctText,
-                  });
-                }}
+                value={quantityInput}
+                onChange={(event) => setQuantityInput(event.target.value)}
                 className="w-28 rounded-sm border border-kite-border bg-kite-bg px-2 py-1.5 text-xs text-kite-text focus:border-kite-orange focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
               />
             </label>
@@ -254,18 +200,9 @@ export function DayOrderSimulatorWidget({ isActive }: DayOrderSimulatorWidgetPro
                 step={0.1}
                 inputMode="decimal"
                 disabled={inputsDisabled}
-                value={stopLossPctText}
+                value={stopLossPctInput}
                 placeholder="off"
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setStopLossPctText(value);
-                  applyDraftSettings({
-                    quantityText,
-                    minEntryPriceText,
-                    maxEntryPriceText,
-                    stopLossPctText: value,
-                  });
-                }}
+                onChange={(event) => setStopLossPctInput(event.target.value)}
                 className="w-36 rounded-sm border border-kite-border bg-kite-bg px-2 py-1.5 text-xs text-kite-text focus:border-kite-orange focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
               />
             </label>
@@ -291,13 +228,7 @@ export function DayOrderSimulatorWidget({ isActive }: DayOrderSimulatorWidgetPro
                 onChange={(event) => {
                   const value = event.target.value;
                   setTradingSymbolsText(value);
-                  applyDraftSettings({
-                    quantityText,
-                    minEntryPriceText,
-                    maxEntryPriceText,
-                    stopLossPctText,
-                    tradingSymbolsText: value,
-                  });
+                  setTradingSymbols(parseTradingSymbolsText(value));
                 }}
                 className="w-full min-w-[220px] rounded-sm border border-kite-border bg-kite-bg px-2 py-1.5 text-xs text-kite-text focus:border-kite-orange focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
               />
@@ -380,19 +311,16 @@ export function DayOrderSimulatorWidget({ isActive }: DayOrderSimulatorWidgetPro
           )}
 
           <p className="m-0 mt-2 text-xs text-kite-muted">
-            Auto paper-trades Day Scan entry/exit signals for the selected rule variant with
-            ₹1,00,00,000 capital. Set quantity, entry price range, optional stock list, and
-            optional stop-loss % for this date run before Start (locked while running). Leave
-            stocks blank to trade any symbol from the scan. When stop-loss % is set, open
-            positions that lose that much vs entry exit at the candle mid (no reverse entry).
-            Blank or 0 = no stop-loss. Profit % is the shared Deeppro1 mid-price target (restart
-            Day Scan Simulator after changing it so exits rebuild). Defaults: {ORDER_QUANTITY}{" "}
-            qty, ₹
-            {formatInr(MIN_ENTRY_PRICE)}–₹
-            {formatInr(MAX_ENTRY_PRICE)}. Starts automatically when Day Scan Simulator starts and
-            catches up from 09:15. Order history is a column table of every fill (scroll for
-            morning 09:15 square-offs).
+            Paper-trades the entry and exit signals currently shown on Day Scan Simulator,
+            with ₹1,00,00,000 capital. Date, rule, entry range, profit %, stop-loss, and
+            quantity are the same values as Day Scan Simulator and Samco Trading. The stock
+            list is the only filter that stays on this screen; leave it blank to take every
+            signal in range. Fills follow the scan frame, including earlier candles and
+            stop-loss exits already on that frame.
           </p>
+          {sharedSyncNote && (
+            <p className="m-0 mt-1 text-[11px] text-kite-muted">{sharedSyncNote}</p>
+          )}
         </section>
 
         <DayOrderPortfolioPanel
