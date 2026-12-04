@@ -27,7 +27,7 @@ const subtitles: Record<AppWidget, string> = {
   dayScanPostMortem:
     "Day-scan a session date with any rule variant, then grade signal stocks vs the session path.",
   dayScanSimulator:
-    "Replay any Day Scan rule variant (including Deeppro1) candle-by-candle from 09:15–15:00 IST.",
+    "Replay any Day Scan rule variant candle-by-candle. Today's Start opens the latest candle before now; earlier dates begin at 09:15 IST.",
   dayOrderSimulator:
     "Auto paper-trade Day Scan entry/exit signals for the selected rule variant with ₹1,00,00,000 capital; set quantity and entry price range per date run. Starts automatically with Day Scan Simulator.",
   samcoTrading:

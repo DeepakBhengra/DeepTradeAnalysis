@@ -6,6 +6,8 @@ interface SimulationControlsProps {
   sessionCandleCount: number;
   simulatedTimeIst: string | null;
   loading: boolean;
+  /** Today's session opens on the latest candle before now. */
+  startAtLatest?: boolean;
   onStart: () => void;
   onPause: () => void;
   onStop: () => void;
@@ -17,6 +19,7 @@ export function SimulationControls({
   sessionCandleCount,
   simulatedTimeIst,
   loading,
+  startAtLatest = false,
   onStart,
   onPause,
   onStop,
@@ -37,7 +40,9 @@ export function SimulationControls({
   const progressLabel =
     simulatedTimeIst && sessionCandleCount > 0
       ? `Simulation · ${simulatedTimeIst} IST · Candle ${sessionIndex + 1} / ${sessionCandleCount}`
-      : "Simulation · press Start to begin at 09:15 IST";
+      : startAtLatest
+        ? "Simulation · press Start to open the latest candle before now"
+        : "Simulation · press Start to begin at 09:15 IST";
 
   return (
     <div className="mb-2 flex flex-wrap items-center gap-2">
