@@ -3,6 +3,8 @@ import { useMemo } from "react";
 import type { FiveMinTouchMove } from "../utils/orderBookFiveMinAnalysis";
 import {
   buildStockAfterPoints,
+  chartTicks,
+  nicePriceRange,
   stockAfterPointLabel,
   type StockAfterPoint,
 } from "../utils/orderBookStockAfterGraph";
@@ -10,25 +12,6 @@ import {
 const WIDTH = 640;
 const HEIGHT = 260;
 const PAD = { top: 18, right: 88, bottom: 36, left: 48 };
-
-function niceRange(values: number[]): { min: number; max: number } {
-  if (values.length === 0) {
-    return { min: 0, max: 1 };
-  }
-  const rawMin = Math.min(...values);
-  const rawMax = Math.max(...values);
-  if (rawMin === rawMax) {
-    const pad = Math.max(0.05, Math.abs(rawMin) * 0.002);
-    return { min: rawMin - pad, max: rawMax + pad };
-  }
-  const pad = (rawMax - rawMin) * 0.12;
-  return { min: rawMin - pad, max: rawMax + pad };
-}
-
-function ticks(min: number, max: number, count: number): number[] {
-  const step = (max - min) / count;
-  return Array.from({ length: count + 1 }, (_, index) => min + step * index);
-}
 
 function markerClass(point: StockAfterPoint): string {
   if (point.marker === "OFFER") {
@@ -59,8 +42,8 @@ export function OrderBookStockAfterChart({
   const chart = useMemo(() => {
     const innerWidth = WIDTH - PAD.left - PAD.right;
     const innerHeight = HEIGHT - PAD.top - PAD.bottom;
-    const xRange = niceRange(points.map((point) => point.stock));
-    const yRange = niceRange(points.map((point) => point.after));
+    const xRange = nicePriceRange(points.map((point) => point.stock));
+    const yRange = nicePriceRange(points.map((point) => point.after));
     const xScale = (value: number) =>
       PAD.left + ((value - xRange.min) / (xRange.max - xRange.min)) * innerWidth;
     const yScale = (value: number) =>
@@ -85,7 +68,7 @@ export function OrderBookStockAfterChart({
       </p>
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-        className="h-[260px] w-full max-w-3xl"
+        className="h-[260px] w-full"
         role="img"
         aria-label="Stock price versus price after each highest-qty bid or offer touch"
       >
@@ -97,7 +80,7 @@ export function OrderBookStockAfterChart({
           className="fill-kite-bg/40 stroke-kite-border"
           strokeWidth="1"
         />
-        {ticks(xRange.min, xRange.max, 4).map((tick) => (
+        {chartTicks(xRange.min, xRange.max, 4).map((tick) => (
           <g key={`x-${tick}`}>
             <line
               x1={xScale(tick)}
@@ -117,7 +100,7 @@ export function OrderBookStockAfterChart({
             </text>
           </g>
         ))}
-        {ticks(yRange.min, yRange.max, 4).map((tick) => (
+        {chartTicks(yRange.min, yRange.max, 4).map((tick) => (
           <g key={`y-${tick}`}>
             <line
               x1={PAD.left}

@@ -365,7 +365,11 @@ describe("OrderBookFiveMinAnalysis", () => {
     expect(screen.getByText(/After BID touch: 1 up \/ 0 down/)).toBeInTheDocument();
     expect(screen.getByText("Up +0.03")).toBeInTheDocument();
     expect(screen.getAllByText("147.72").length).toBeGreaterThan(0);
-    expect(screen.getByText("BID 147.69")).toBeInTheDocument();
+    expect(screen.getAllByText("BID 147.69").length).toBeGreaterThan(1);
+    expect(screen.getByText("IST time")).toBeInTheDocument();
+    expect(
+      screen.getByLabelText(/Stock price versus IST time/i),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText("Analysis window")).toHaveValue("5m");
   });
 

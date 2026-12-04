@@ -1,0 +1,173 @@
+import { useMemo } from "react";
+
+import type { FiveMinTouchMove } from "../utils/orderBookFiveMinAnalysis";
+import {
+  buildStockTimePoints,
+  chartTicks,
+  formatIstClock,
+  nicePriceRange,
+  niceTimeRange,
+  stockAfterPointLabel,
+  type StockTimePoint,
+} from "../utils/orderBookStockAfterGraph";
+
+const WIDTH = 640;
+const HEIGHT = 260;
+const PAD = { top: 18, right: 88, bottom: 36, left: 48 };
+
+function markerClass(point: StockTimePoint): string {
+  if (point.marker === "OFFER") {
+    return "fill-[#DF514C]";
+  }
+  if (point.marker === "BID") {
+    return "fill-[#4CAF50]";
+  }
+  return "fill-[#2196F3]";
+}
+
+function labelClass(point: StockTimePoint): string {
+  if (point.marker === "OFFER") {
+    return "fill-kite-red";
+  }
+  if (point.marker === "BID") {
+    return "fill-kite-green";
+  }
+  return "fill-kite-blue";
+}
+
+export function OrderBookStockTimeChart({
+  touches,
+}: {
+  touches: FiveMinTouchMove[];
+}) {
+  const points = useMemo(() => buildStockTimePoints(touches), [touches]);
+  const chart = useMemo(() => {
+    const innerWidth = WIDTH - PAD.left - PAD.right;
+    const innerHeight = HEIGHT - PAD.top - PAD.bottom;
+    const xRange = niceTimeRange(points.map((point) => point.recordedAtMs));
+    const yRange = nicePriceRange(points.map((point) => point.stock));
+    const xScale = (value: number) =>
+      PAD.left + ((value - xRange.min) / (xRange.max - xRange.min)) * innerWidth;
+    const yScale = (value: number) =>
+      PAD.top +
+      innerHeight -
+      ((value - yRange.min) / (yRange.max - yRange.min)) * innerHeight;
+    return { innerWidth, innerHeight, xRange, yRange, xScale, yScale };
+  }, [points]);
+
+  if (points.length === 0) {
+    return null;
+  }
+
+  const { xRange, yRange, xScale, yScale } = chart;
+  const line = points
+    .map((point) => `${xScale(point.recordedAtMs)},${yScale(point.stock)}`)
+    .join(" ");
+
+  return (
+    <div className="mb-2">
+      <p className="m-0 mb-1 text-[10px] uppercase tracking-wide text-kite-muted">
+        Stock (y) vs IST time (x) · points are touched BID / OFFER
+      </p>
+      <svg
+        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+        className="h-[260px] w-full"
+        role="img"
+        aria-label="Stock price versus IST time with highest-qty bid and offer touches"
+      >
+        <rect
+          x={PAD.left}
+          y={PAD.top}
+          width={chart.innerWidth}
+          height={chart.innerHeight}
+          className="fill-kite-bg/40 stroke-kite-border"
+          strokeWidth="1"
+        />
+        {chartTicks(xRange.min, xRange.max, 5).map((tick) => (
+          <g key={`x-${tick}`}>
+            <line
+              x1={xScale(tick)}
+              x2={xScale(tick)}
+              y1={PAD.top}
+              y2={HEIGHT - PAD.bottom}
+              className="stroke-kite-border/70"
+              strokeWidth="1"
+            />
+            <text
+              x={xScale(tick)}
+              y={HEIGHT - 14}
+              textAnchor="middle"
+              className="fill-kite-muted text-[9px]"
+            >
+              {formatIstClock(tick)}
+            </text>
+          </g>
+        ))}
+        {chartTicks(yRange.min, yRange.max, 4).map((tick) => (
+          <g key={`y-${tick}`}>
+            <line
+              x1={PAD.left}
+              x2={WIDTH - PAD.right}
+              y1={yScale(tick)}
+              y2={yScale(tick)}
+              className="stroke-kite-border/70"
+              strokeWidth="1"
+            />
+            <text
+              x={PAD.left - 6}
+              y={yScale(tick) + 3}
+              textAnchor="end"
+              className="fill-kite-muted text-[9px]"
+            >
+              {tick.toFixed(2)}
+            </text>
+          </g>
+        ))}
+        {points.length > 1 ? (
+          <polyline
+            points={line}
+            className="fill-none stroke-[#2196F3]"
+            strokeWidth="1.5"
+          />
+        ) : null}
+        {points.map((point) => {
+          const x = xScale(point.recordedAtMs);
+          const y = yScale(point.stock);
+          const labelAbove = point.marker !== "OFFER";
+          return (
+            <g key={point.id}>
+              <circle cx={x} cy={y} r={5} className={markerClass(point)} />
+              <text
+                x={x + 8}
+                y={y + (labelAbove ? -8 : 14)}
+                className={`${labelClass(point)} text-[9px] font-medium`}
+              >
+                {stockAfterPointLabel(point)}
+              </text>
+              <title>
+                {`${point.recordedAtIst} · Stock ${point.stock.toFixed(2)} · ${stockAfterPointLabel(point)}`}
+              </title>
+            </g>
+          );
+        })}
+        <text
+          x={PAD.left + chart.innerWidth / 2}
+          y={HEIGHT - 2}
+          textAnchor="middle"
+          className="fill-kite-muted text-[10px] uppercase tracking-wide"
+        >
+          IST time
+        </text>
+        <text
+          x={14}
+          y={PAD.top + chart.innerHeight / 2}
+          textAnchor="middle"
+          className="fill-kite-muted text-[10px] uppercase tracking-wide"
+          transform={`rotate(-90 14 ${PAD.top + chart.innerHeight / 2})`}
+        >
+          Stock
+        </text>
+      </svg>
+    </div>
+  );
+}

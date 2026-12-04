@@ -25,6 +25,7 @@ import { highestQuantityBid, highestQuantityOffer } from "../utils/orderBookGrap
 import { formatTouchSideLabel } from "../utils/orderBookTouchReport";
 import { OrderBookRecordingChart } from "./OrderBookRecordingChart";
 import { OrderBookStockAfterChart } from "./OrderBookStockAfterChart";
+import { OrderBookStockTimeChart } from "./OrderBookStockTimeChart";
 
 const ANALYSIS_WINDOW_KEY = "order-book-analysis-window";
 
@@ -224,7 +225,8 @@ export function OrderBookFiveMinAnalysis({
       <p className="m-0 mb-2 text-[10px] text-kite-muted">
         Rolling {windowLabel} of the fattest of 5 bids/offers. A touch is last
         price meeting that level; Move is the next price that leaves it. Graph is
-        stock (x) vs after (y); each point is the touched bid or offer.
+        stock vs after, and stock vs IST time; each point is the touched bid or
+        offer.
       </p>
       {analysis.tickCount === 0 ? (
         <p className="m-0 text-xs text-kite-muted">
@@ -268,7 +270,10 @@ export function OrderBookFiveMinAnalysis({
             </p>
           ) : (
             <>
-            <OrderBookStockAfterChart touches={analysis.touches} />
+            <div className="mb-2 grid gap-3 lg:grid-cols-2">
+              <OrderBookStockAfterChart touches={analysis.touches} />
+              <OrderBookStockTimeChart touches={analysis.touches} />
+            </div>
             <div className="max-h-48 overflow-auto">
               <table className="w-full min-w-[48rem] border-collapse text-xs tabular-nums">
                 <thead>
