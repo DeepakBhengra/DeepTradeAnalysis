@@ -26,7 +26,7 @@ export function Deeppro3LookbackSelect({
         disabled={disabled}
         onChange={(event) => {
           const next = Number(event.target.value);
-          if (next === 1 || next === 5 || next === 10) {
+          if (next === 1 || next === 5 || next === 15) {
             onChange(next);
           }
         }}

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { readLocalStorage, writeLocalStorage } from "./safeStorage";
 
-export const DEEPPRO3_LOOKBACK_OPTIONS = [1, 5, 10] as const;
+export const DEEPPRO3_LOOKBACK_OPTIONS = [1, 5, 15] as const;
 export type Deeppro3LookbackMinutes = (typeof DEEPPRO3_LOOKBACK_OPTIONS)[number];
 export const DEEPPRO3_DEFAULT_LOOKBACK: Deeppro3LookbackMinutes = 5;
 export const DEEPPRO3_LOOKBACK_STORAGE_KEY = "deeppro3-lookback-minutes";
@@ -12,7 +12,7 @@ export function parseDeeppro3LookbackMinutes(
   value: unknown,
 ): Deeppro3LookbackMinutes {
   const parsed = typeof value === "number" ? value : Number(value);
-  if (parsed === 1 || parsed === 5 || parsed === 10) {
+  if (parsed === 1 || parsed === 5 || parsed === 15) {
     return parsed;
   }
   return DEEPPRO3_DEFAULT_LOOKBACK;

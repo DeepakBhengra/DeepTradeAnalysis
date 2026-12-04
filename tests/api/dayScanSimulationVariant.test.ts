@@ -34,11 +34,12 @@ describe("dayScanSimulationVariant", () => {
     ]);
   });
 
-  it("loads Deeppro3 on 1-minute candles and keeps each window in its own frame", () => {
-    expect(chartIntervalForSimulationVariant("deeppro3")).toBe("1m");
+  it("loads Deeppro3 on 15-minute candles and keeps each graph watch in its own frame", () => {
+    expect(chartIntervalForSimulationVariant("deeppro3")).toBe("15m");
     expect(chartIntervalForSimulationVariant("deeppro2")).toBe("5m");
     expect(simulationCacheVariant("deeppro3", 1)).toBe("deeppro3:1");
-    expect(simulationCacheVariant("deeppro3", 10)).toBe("deeppro3:10");
+    expect(simulationCacheVariant("deeppro3", 15)).toBe("deeppro3:15");
+    expect(simulationCacheVariant("deeppro3", 10)).toBe("deeppro3:5");
     expect(simulationCacheVariant("deeppro3", 99)).toBe("deeppro3:5");
     expect(simulationCacheVariant("deeppro1", 1)).toBe("deeppro1");
   });

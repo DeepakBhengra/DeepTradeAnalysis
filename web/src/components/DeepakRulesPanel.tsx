@@ -121,20 +121,18 @@ const RULESUNPHARMA_SCENARIOS = [
 ];
 
 const DEEPPRO3_RULES = [
-  "Full sector watchlist, 1-minute candles — same universe as Deeppro2",
-  "Window selector: last 1 minute, last 5 minutes, or last 10 minutes, ending at the current minute",
-  "Every 1-minute slot in the window must be present. Entry is the current candle's mid",
-  "A 1-minute window reads that single candle. BID or OFFER comes from which wick reaches farther, and rise or fall is close versus open",
-  "A 5- or 10-minute window counts BID and OFFER touches, and rise or fall is the latest close versus the first close in the window",
-  "A bar is BID when price reaches farther below the open than above it, and OFFER when the upper reach is larger",
-  "BB proximity: more BB-upper close or crossed-by-candle-high events than BB-lower close or crossed-by-candle-low events",
-  "BUY when BID touches lead, BB-upper leads, and price is rising. SELL is the opposite on all three",
-  "One position at a time. Exits: selected Profit % target, breakeven after 0.3% then return to entry, or forced 15:00 exit",
+  "Watches the live stock-vs-after and stock-vs-IST-time graphs of the highest bid and highest offer",
+  "Window selector: watch those graphs for the last 1 minute, 5 minutes, or 15 minutes",
+  "Stock-vs-after: more touched highest BID than highest OFFER, counting only touches that already have a later price",
+  "Stock-vs-time: the window's last price is above its first price, and touched highest BID still leads highest OFFER",
+  "BB proximity is separate: the last 1 hour of 15-minute session candles, more BB-upper close or crossed-by-high than BB-lower close or crossed-by-low",
+  "BUY only when all three agree. SELL is the opposite on all three. A tie on any one is not a suggestion",
+  "The suggestion sits with the two live graphs. A day-scan replay does not invent bid or offer touches",
 ];
 
 const DEEPPRO3_SCENARIOS = [
-  { label: "buy 1m, 5m, or 10m", side: "BUY" as const, number: 1 },
-  { label: "sell 1m, 5m, or 10m", side: "SELL" as const, number: 1 },
+  { label: "buy 1m, 5m, or 15m", side: "BUY" as const, number: 1 },
+  { label: "sell 1m, 5m, or 15m", side: "SELL" as const, number: 1 },
 ];
 
 const FAVOURABLE_SYMBOL_SCENARIOS = [
@@ -316,7 +314,7 @@ export function DeepakRulesPanel({
                 : variant === "deeppro2"
                   ? `${sessionLabel} · Same SMI cross logic as Deeppro1 on 5-minute candles · entries until 11:45 IST · exits: selected Profit % target (default 0.45%) / 0.3%→breakeven / opposite flip / 15:00 force · day scan evaluates the full watchlist.`
                   : variant === "deeppro3"
-                    ? `${sessionLabel} · 1-minute candles · selector for the last 1, 5, or 10 minutes · more BID than OFFER · more BB-upper than BB-lower · price rising · SELL is the opposite · that side is the buy or sell suggestion · one position at a time · exits: selected Profit % / 0.3%→breakeven / 15:00 force · full watchlist.`
+                    ? `${sessionLabel} · watch the live highest-bid and highest-offer graphs for 1, 5, or 15 minutes · BB proximity is the last hour of 15-minute candles · BUY when BID leads both graphs and price is rising and BB-upper leads · SELL is the opposite.`
                 : variant === "rulePnb"
                   ? `${sessionLabel} · PNB-only rule · favourable profit-range RSI / Stch Mtm / BB proximity gates · not mixed with Deepak or Deeppro · day scan evaluates PNB only.`
                   : variant === "ruleSunpharma"

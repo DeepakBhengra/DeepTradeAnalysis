@@ -88,7 +88,7 @@ async function scanSymbol(
         segment: dashboardSymbol.segment,
         fromDate: date,
         toDate: date,
-        interval: "1m",
+        interval: "15m",
         kiteRetries: config.dayScanKiteRetries,
       }),
       entry.tradingSymbol,

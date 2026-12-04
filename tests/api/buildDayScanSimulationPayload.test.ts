@@ -380,7 +380,7 @@ describe("buildDayScanSimulationPayload", () => {
     expect(payload.entries[0]?.scenarioKey).toBe("deeppro3 buy 5m");
     expect(cache.getFrame("2026-06-09", "deeppro3:5", 6)).toBeDefined();
     expect(fetchPnbCandlesMock).toHaveBeenCalledWith(
-      expect.objectContaining({ interval: "1m" }),
+      expect.objectContaining({ interval: "15m" }),
     );
   });
 

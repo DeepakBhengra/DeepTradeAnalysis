@@ -54,7 +54,7 @@ function descriptionForVariant(
   }
   if (variant === "deeppro3") {
     const windowLabel = deeppro3Lookback === 1 ? "1 minute" : `${deeppro3Lookback} minutes`;
-    return `Replay Deeppro3 across ${universe} on 1-minute candles from 09:15–15:00 IST (10s per minute). The window selector uses the last ${windowLabel} ending at the simulator's current minute. BUY when that window has more BID touches than OFFER touches, more BB-upper proximity than BB-lower, and price is rising. SELL is the opposite. A 1-minute window reads that single candle (wick for BID/OFFER, close versus open for rise/fall). One position at a time. Exits: ${profitPct}% target / 0.3%→breakeven / 15:00 force. First Start loads 1-minute market data; later minutes advance from cache.${liveNote}`;
+    return `Deeppro3 watches the live highest-bid and highest-offer graphs for the last ${windowLabel}. BUY when stock-vs-after has more BID than OFFER, stock-vs-time is climbing with more BID than OFFER, and the last hour of 15-minute candles has more BB-upper proximity than BB-lower. SELL is the opposite. The suggestion is shown on the stock dashboard next to those two graphs. This replay does not invent bid or offer touches, so it does not open a Deeppro3 trade from candles.${liveNote}`;
   }
   const label =
     DAY_SCAN_SIMULATION_VARIANT_OPTIONS.find((option) => option.value === variant)

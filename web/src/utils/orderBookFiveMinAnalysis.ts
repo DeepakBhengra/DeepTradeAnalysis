@@ -157,8 +157,9 @@ export function analyzeFiveMinuteOrderBook(
   samples: OrderBookRecordingSample[],
   nowMs: number = Date.now(),
   window: OrderBookAnalysisWindow = "5m",
+  durationMs?: number,
 ): FiveMinOrderBookAnalysis {
-  const windowMs = ORDER_BOOK_ANALYSIS_DURATION_MS[window];
+  const windowMs = durationMs ?? ORDER_BOOK_ANALYSIS_DURATION_MS[window];
   const windowSamples = trimFiveMinuteSamples(samples, nowMs, windowMs);
   const empty: FiveMinOrderBookAnalysis = {
     window,

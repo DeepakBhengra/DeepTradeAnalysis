@@ -103,7 +103,7 @@ describe("useDayScanSimulation", () => {
 
   it("sends the Deeppro3 window with the simulation request", async () => {
     const { result } = renderHook(() =>
-      useDayScanSimulation("2026-06-09", "deeppro3", () => new Date(), 10),
+      useDayScanSimulation("2026-06-09", "deeppro3", () => new Date(), 15),
     );
 
     await act(async () => {
@@ -118,7 +118,7 @@ describe("useDayScanSimulation", () => {
       "2026-06-09",
       0,
       "deeppro3",
-      { lookbackMinutes: 10 },
+      { lookbackMinutes: 15 },
     );
   });
 

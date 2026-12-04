@@ -148,7 +148,7 @@ export function chartIntervalForSimulationVariant(
     return "5m";
   }
   if (variant === "deeppro3") {
-    return "1m";
+    return "15m";
   }
   return "15m";
 }
