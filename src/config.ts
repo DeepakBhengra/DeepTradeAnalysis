@@ -743,16 +743,16 @@ export const config = {
   },
 
   /**
-   * Deeppro3 — 1-minute candles. The Day Scan Simulator selector reads the
-   * last 1, 5, or 10 of those minutes. BUY when that window has more BID
-   * touches than OFFER touches, more BB-upper proximity than BB-lower, and a
-   * rising path. SELL is the opposite.
+   * Deeppro3 watches the live highest-bid and highest-offer graphs for the
+   * last 1, 5, or 15 minutes. BB proximity is the last hour of 15-minute
+   * session candles. BUY when both graphs favour BID and price is climbing
+   * and BB-upper leads. SELL is the opposite.
    */
   deeppro3: {
-    /** Default window when the selector is not sent. */
+    /** Default time spent watching the live highest-bid and highest-offer graphs. */
     lookbackMinutes: 5,
-    /** Candle size inside the selected window. */
-    barMinutes: 1,
+    /** BB proximity uses the last hour of these session candles. */
+    barMinutes: 15,
     sessionStart: "09:15",
     sessionEnd: "15:30",
     forceExitIst: "15:00",

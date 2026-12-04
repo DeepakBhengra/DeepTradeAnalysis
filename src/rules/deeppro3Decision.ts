@@ -16,7 +16,7 @@ import { classifyBbBottomMatch, classifyBbTopMatch } from "./bollingerUtils.js";
 export type Deeppro3Side = "BUY" | "SELL";
 export type Deeppro3TouchSide = "BID" | "OFFER";
 
-export const DEEPPRO3_LOOKBACK_OPTIONS = [1, 5, 10] as const;
+export const DEEPPRO3_LOOKBACK_OPTIONS = [1, 5, 15] as const;
 export type Deeppro3LookbackMinutes = (typeof DEEPPRO3_LOOKBACK_OPTIONS)[number];
 export const DEEPPRO3_DEFAULT_LOOKBACK: Deeppro3LookbackMinutes = 5;
 
@@ -25,14 +25,14 @@ export type Deeppro3ScenarioKey =
   | "sell_1m"
   | "buy_5m"
   | "sell_5m"
-  | "buy_10m"
-  | "sell_10m";
+  | "buy_15m"
+  | "sell_15m";
 
 export function parseDeeppro3LookbackMinutes(
   value: unknown,
 ): Deeppro3LookbackMinutes {
   const parsed = typeof value === "number" ? value : Number(value);
-  if (parsed === 1 || parsed === 5 || parsed === 10) {
+  if (parsed === 1 || parsed === 5 || parsed === 15) {
     return parsed;
   }
   return DEEPPRO3_DEFAULT_LOOKBACK;
@@ -48,7 +48,7 @@ export function deeppro3ScenarioKey(
 export interface Deeppro3EvaluateOptions {
   /** Override squareOffPct (mid-price favourable move %). */
   squareOffPct?: number;
-  /** Last 1, 5, or 10 one-minute bars. Defaults to 5. */
+  /** How long to watch the live highest-bid and highest-offer graphs. */
   lookbackMinutes?: Deeppro3LookbackMinutes;
 }
 
@@ -111,10 +111,8 @@ export interface Deeppro3ScanResult {
 }
 
 /**
- * A 15m bar touches BID when price reaches farther below the open than above it,
- * and OFFER when the upper reach is larger. Equal reaches are not a touch.
- * Day scan has no stored order-book depth, so this is the per-bar stand-in for
- * a highest-qty bid/offer touch on the live graphs.
+ * Wick shape of one candle. The live Deeppro3 suggestion does not use this.
+ * Buy and sell are counted from the order-book graphs.
  */
 export function candleTouchSide(
   snapshot: Pick<IndicatorSnapshot, "open" | "high" | "low">,
@@ -147,24 +145,6 @@ function addCount(counts: Deeppro3TouchCounts, side: Deeppro3TouchSide): void {
 
 function midPrice(snapshot: IndicatorSnapshot): number {
   return (snapshot.high + snapshot.low) / 2;
-}
-
-function favourableMovePct(
-  side: Deeppro3Side,
-  entryMid: number,
-  exitMid: number,
-): number {
-  return side === "SELL"
-    ? ((entryMid - exitMid) / entryMid) * 100
-    : ((exitMid - entryMid) / entryMid) * 100;
-}
-
-function isBackToEntryPrice(
-  side: Deeppro3Side,
-  entryMid: number,
-  exitMid: number,
-): boolean {
-  return side === "BUY" ? exitMid <= entryMid : exitMid >= entryMid;
 }
 
 function sameDay(snapshot: IndicatorSnapshot, dateKey: string): boolean {
@@ -222,7 +202,7 @@ export function assessDeeppro3Window(
   }
 
   const lookback = parseDeeppro3LookbackMinutes(lookbackMinutes);
-  const barMinutes = config.deeppro3.barMinutes;
+  const barMinutes = 1;
   const barCount = lookback / barMinutes;
   const endMinutes = getIstTimeParts(endBar.timestamp).minutesOfDay;
   const startMinutes = endMinutes - (barCount - 1) * barMinutes;
@@ -313,195 +293,21 @@ export function assessDeeppro3Window(
   return assessment;
 }
 
-function reasonText(assessment: Deeppro3WindowAssessment): string {
-  const path =
-    assessment.firstClose != null && assessment.lastClose != null
-      ? `${assessment.firstClose.toFixed(2)}→${assessment.lastClose.toFixed(2)}`
-      : "—";
-  const direction = assessment.climbing
-    ? "climbing"
-    : assessment.falling
-      ? "falling"
-      : "flat";
-  const side = assessment.side ?? "no trade";
-  const windowLabel =
-    assessment.windowStartIst && assessment.windowEndIst
-      ? `${assessment.windowStartIst}–${assessment.windowEndIst}`
-      : "last hour";
-  return (
-    `Deeppro3 ${side} ${windowLabel}: stock-vs-after BID ${assessment.stockAfter.bid} / OFFER ${assessment.stockAfter.offer}; ` +
-    `BB upper ${assessment.bbUpper} / lower ${assessment.bbLower}; ` +
-    `stock-vs-time ${direction} ${path} with BID ${assessment.stockTime.bid} / OFFER ${assessment.stockTime.offer}`
-  );
-}
-
-function exitReasonText(exit: Deeppro3Exit, breakevenArmPct: number): string {
-  switch (exit.exitReason) {
-    case "breakeven":
-      return `Breakeven exit at ${exit.timeIst}: armed after ${breakevenArmPct}% then mid returned to entry (P&L ${exit.profitPct.toFixed(2)}%)`;
-    case "eod":
-      return `Forced exit at ${exit.timeIst}: still open at 15:00 (P&L ${exit.profitPct.toFixed(2)}%)`;
-    case "target":
-    default:
-      return `Square-off hit ${exit.profitPct.toFixed(2)}% at ${exit.timeIst} (target ${exit.squareOffPct}%)`;
-  }
-}
-
-function resolveSquareOffPct(options?: Deeppro3EvaluateOptions): number {
-  const override = options?.squareOffPct;
-  if (override != null && Number.isFinite(override) && override > 0) {
-    return override;
-  }
-  return config.deeppro3.squareOffPct;
-}
-
-interface OpenDeeppro3 {
-  side: Deeppro3Side;
-  entryIndex: number;
-  entryPrice: number;
-  bbMatchType: DeepakBbMatchType;
-  assessment: Deeppro3WindowAssessment;
-  lookbackMinutes: Deeppro3LookbackMinutes;
-  armedForBreakeven: boolean;
-}
-
-function exitOnBar(
-  open: OpenDeeppro3,
-  snap: IndicatorSnapshot,
-  squareOffPct: number,
-): Deeppro3Exit | null {
-  const { forceExitIst, breakevenArmPct } = config.deeppro3;
-  const timeIst = formatIstTime(snap.timestamp);
-  const exitMid = midPrice(snap);
-  const movePct = favourableMovePct(open.side, open.entryPrice, exitMid);
-
-  if (movePct >= squareOffPct) {
-    return {
-      timeIst,
-      price: exitMid,
-      targetHit: true,
-      profitPct: movePct,
-      squareOffPct,
-      exitReason: "target",
-    };
-  }
-  if (
-    open.armedForBreakeven &&
-    isBackToEntryPrice(open.side, open.entryPrice, exitMid)
-  ) {
-    return {
-      timeIst,
-      price: exitMid,
-      targetHit: false,
-      profitPct: movePct,
-      squareOffPct,
-      exitReason: "breakeven",
-      breakevenArmPct,
-    };
-  }
-  if (parseHmToMinutes(timeIst) >= parseHmToMinutes(forceExitIst)) {
-    return {
-      timeIst,
-      price: exitMid,
-      targetHit: false,
-      profitPct: movePct,
-      squareOffPct,
-      exitReason: "eod",
-    };
-  }
-  if (movePct >= breakevenArmPct) {
-    open.armedForBreakeven = true;
-  }
-  return null;
-}
-
-function signalFromOpen(
-  open: OpenDeeppro3,
-  dateKey: string,
-  squareOffPct: number,
-  exit: Deeppro3Exit | null,
-): Deeppro3Signal {
-  const entryReason = reasonText(open.assessment);
-  return {
-    side: open.side,
-    rule: "deeppro3",
-    dateKey,
-    timeIst: open.assessment.entryTimeIst ?? "",
-    scenarioKey: deeppro3ScenarioKey(open.side, open.lookbackMinutes),
-    lookbackMinutes: open.lookbackMinutes,
-    price: open.entryPrice,
-    squareOffPct,
-    bbMatchType: open.bbMatchType,
-    exit,
-    reasons: exit
-      ? [entryReason, exitReasonText(exit, config.deeppro3.breakevenArmPct)]
-      : [entryReason],
-  };
-}
-
 export function evaluateDeeppro3Day(
   snapshots: IndicatorSnapshot[],
   dateKey: string,
-  options?: Deeppro3EvaluateOptions,
+  _options?: Deeppro3EvaluateOptions,
 ): Deeppro3ScanResult {
-  const squareOffPct = resolveSquareOffPct(options);
-  const lookbackMinutes = parseDeeppro3LookbackMinutes(options?.lookbackMinutes);
-  const sessionBars = snapshots
-    .filter(
-      (snapshot) =>
-        sameDay(snapshot, dateKey) &&
-        isWithinIstSessionWindow(
-          snapshot.timestamp,
-          config.deeppro3.sessionStart,
-          config.deeppro3.sessionEnd,
-        ),
-    )
-    .sort((left, right) => left.timestamp.getTime() - right.timestamp.getTime());
-  const signals: Deeppro3Signal[] = [];
-  let open: OpenDeeppro3 | null = null;
-  let lastWindowStart = "";
-  let lastWindowEnd = "";
-
-  for (const bar of sessionBars) {
-    const entryIndex = snapshots.indexOf(bar);
-    if (open) {
-      const exit = exitOnBar(open, bar, squareOffPct);
-      if (exit) {
-        signals.push(signalFromOpen(open, dateKey, squareOffPct, exit));
-        open = null;
-      }
-      continue;
-    }
-
-    const assessment = assessDeeppro3Window(snapshots, dateKey, bar, lookbackMinutes);
-    if (assessment.windowStartIst && assessment.windowEndIst) {
-      lastWindowStart = assessment.windowStartIst;
-      lastWindowEnd = assessment.windowEndIst;
-    }
-    if (!assessment.side || assessment.entryPrice == null) {
-      continue;
-    }
-    open = {
-      side: assessment.side,
-      entryIndex,
-      entryPrice: assessment.entryPrice,
-      bbMatchType: assessment.bbMatchType,
-      assessment,
-      lookbackMinutes,
-      armedForBreakeven: false,
-    };
-  }
-
-  if (open) {
-    signals.push(signalFromOpen(open, dateKey, squareOffPct, null));
-  }
-
+  // Buy and sell come from the live highest-bid / highest-offer graphs.
+  // Candle wicks are not a stand-in for those graphs, so a historical day
+  // scan does not open a Deeppro3 trade.
+  void snapshots;
   return {
     dateKey,
     rule: "deeppro3",
-    windowStart: lastWindowStart,
-    windowEnd: lastWindowEnd,
-    signals,
+    windowStart: "",
+    windowEnd: "",
+    signals: [],
   };
 }
 

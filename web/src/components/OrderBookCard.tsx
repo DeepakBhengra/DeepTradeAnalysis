@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { useLiveOrderBook } from "../hooks/useLiveOrderBook";
 import { useOrderBookFiveMinTrail } from "../hooks/useOrderBookFiveMinTrail";
@@ -23,6 +23,10 @@ import {
 } from "../utils/orderBookFiveMinAnalysis";
 import { highestQuantityBid, highestQuantityOffer } from "../utils/orderBookGraph";
 import { formatTouchSideLabel } from "../utils/orderBookTouchReport";
+import type { DashboardSeriesPoint } from "../types/dashboard";
+import { useDeeppro3Lookback } from "../utils/deeppro3Lookback";
+import { suggestDeeppro3FromGraphs } from "../utils/deeppro3GraphSuggestion";
+import { Deeppro3LookbackSelect } from "./Deeppro3LookbackSelect";
 import { OrderBookRecordingChart } from "./OrderBookRecordingChart";
 import { OrderBookStockAfterChart } from "./OrderBookStockAfterChart";
 import { OrderBookStockTimeChart } from "./OrderBookStockTimeChart";
@@ -61,6 +65,8 @@ function persistAnalysisWindow(window: OrderBookAnalysisWindow): void {
 interface OrderBookCardProps {
   symbol: string | null;
   enabled?: boolean;
+  series?: DashboardSeriesPoint[];
+  bbThresholdPct?: number;
 }
 
 function formatIndianQty(value: number): string {
@@ -191,10 +197,12 @@ export function OrderBookFiveMinAnalysis({
   analysis,
   analysisWindow,
   onWindowChange,
+  deeppro3,
 }: {
   analysis: FiveMinOrderBookAnalysis;
   analysisWindow: OrderBookAnalysisWindow;
   onWindowChange: (window: OrderBookAnalysisWindow) => void;
+  deeppro3?: ReactNode;
 }) {
   const rows = [...analysis.touches].reverse();
   const windowLabel = analysisWindowLabel(analysisWindow);
@@ -228,6 +236,7 @@ export function OrderBookFiveMinAnalysis({
         stock vs after, and stock vs IST time; each point is the touched bid or
         offer.
       </p>
+      {deeppro3}
       {analysis.tickCount === 0 ? (
         <p className="m-0 text-xs text-kite-muted">
           Collecting {windowLabel} ticks…
@@ -447,7 +456,75 @@ export function OrderBookTouchReportTable({
   );
 }
 
-export function OrderBookCard({ symbol, enabled = true }: OrderBookCardProps) {
+function Deeppro3GraphPanel({
+  samples,
+  series,
+  bbThresholdPct,
+}: {
+  samples: ReturnType<typeof useOrderBookFiveMinTrail>["samples"];
+  series: DashboardSeriesPoint[];
+  bbThresholdPct?: number;
+}) {
+  const [watch, setWatch] = useDeeppro3Lookback();
+  const suggestion = useMemo(
+    () =>
+      suggestDeeppro3FromGraphs({
+        samples,
+        watchMinutes: watch,
+        series,
+        bbThresholdPct,
+      }),
+    [samples, watch, series, bbThresholdPct],
+  );
+  const sideClass =
+    suggestion.side === "BUY"
+      ? "text-kite-green"
+      : suggestion.side === "SELL"
+        ? "text-kite-red"
+        : "text-kite-text";
+  const path = suggestion.climbing
+    ? "climbing"
+    : suggestion.falling
+      ? "falling"
+      : "flat";
+  return (
+    <div className="mb-2 border border-kite-border bg-kite-bg p-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2">
+          <span className="text-[10px] font-medium uppercase tracking-wide text-kite-muted">
+            Deeppro3
+          </span>
+          <span className={`text-sm font-semibold ${sideClass}`}>
+            {suggestion.side ?? "Watching"}
+          </span>
+        </div>
+        <Deeppro3LookbackSelect
+          id="orderbook-deeppro3-window"
+          value={watch}
+          onChange={setWatch}
+        />
+      </div>
+      <p className="m-0 mt-1 text-[11px] text-kite-muted">{suggestion.status}</p>
+      <p className="m-0 mt-1 text-[11px] tabular-nums text-kite-text">
+        stock-vs-after BID {suggestion.stockAfter.bid} / OFFER{" "}
+        {suggestion.stockAfter.offer}
+        {" · "}
+        stock-vs-time {path} BID {suggestion.stockTime.bid} / OFFER{" "}
+        {suggestion.stockTime.offer}
+        {" · "}
+        BB last hour upper {suggestion.bb.upper} / lower {suggestion.bb.lower}
+        {suggestion.bb.ready ? "" : " (waiting)"}
+      </p>
+    </div>
+  );
+}
+
+export function OrderBookCard({
+  symbol,
+  enabled = true,
+  series = [],
+  bbThresholdPct,
+}: OrderBookCardProps) {
   const [analysisWindow, setAnalysisWindow] = useState(readAnalysisWindow);
   const { data, loading, error } = useLiveOrderBook(symbol, enabled);
   const recorder = useOrderBookRecorder(symbol, data);
@@ -604,6 +681,13 @@ export function OrderBookCard({ symbol, enabled = true }: OrderBookCardProps) {
           analysis={fiveMin.analysis}
           analysisWindow={analysisWindow}
           onWindowChange={handleAnalysisWindow}
+          deeppro3={
+            <Deeppro3GraphPanel
+              samples={fiveMin.samples}
+              series={series}
+              bbThresholdPct={bbThresholdPct}
+            />
+          }
         />
       ) : null}
 

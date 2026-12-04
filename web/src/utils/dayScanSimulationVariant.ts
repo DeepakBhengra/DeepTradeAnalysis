@@ -30,7 +30,7 @@ export function barMinutesForSimulationVariant(
   variant: DayScanSimulationVariant,
 ): number {
   if (variant === "deeppro3") {
-    return 1;
+    return 15;
   }
   return variant === "deeppro2" ? 5 : 15;
 }

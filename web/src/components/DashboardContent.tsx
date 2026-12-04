@@ -192,6 +192,8 @@ export function DashboardContent({
           <OrderBookCard
             symbol={liveQuoteSymbol ?? data?.symbol ?? null}
             enabled={liveQuoteEnabled}
+            series={data?.series}
+            bbThresholdPct={data?.bbProximity?.thresholdPct}
           />
         </div>
       </main>
