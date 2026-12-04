@@ -45,6 +45,9 @@ export function dayScanVariantToSamcoStrategy(
   variant: string,
 ): SamcoStrategy | null {
   switch (variant) {
+    case "all":
+    case "deepak+deepak2":
+      return "deepak";
     case "deepak":
       return "deepak";
     case "deepak2":
@@ -67,6 +70,9 @@ export function dayScanVariantToSamcoStrategy(
 export function dayScanVariantToSamcoRuleVariant(
   variant: string,
 ): SamcoRuleVariant | null {
+  if (variant === "all") {
+    return "deepak+deepak2";
+  }
   if (isSamcoRuleVariant(variant)) {
     return variant;
   }
@@ -133,7 +139,7 @@ export function ingestDayScanTrades(input: {
   const ruleVariant = dayScanVariantToSamcoRuleVariant(input.variant);
   if (!strategy || !ruleVariant) {
     throw new Error(
-      `Day Scan variant "${input.variant}" is not supported by Samco. Use deepak, deepak2, deepak3, watchParty, deeppro, deeppro1, or deeppro2.`,
+      `Day Scan variant "${input.variant}" is not supported by Samco. Use all, deepak+deepak2, deepak, deepak2, deepak3, watchParty, deeppro, deeppro1, or deeppro2.`,
     );
   }
 

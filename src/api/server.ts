@@ -625,7 +625,13 @@ app.patch("/api/samco/settings", (req, res) => {
     }
 
     if (stopLossPct === null || typeof stopLossPct === "number") {
+      const previousStopLossPct = getSamcoRuntimeSettings().stopLossPct;
       setSamcoStopLossPct(stopLossPct);
+      // Stop-loss is overlaid on each simulator frame. Drop cached frames so
+      // the next fetch rebuilds exits with the new threshold.
+      if (getSamcoRuntimeSettings().stopLossPct !== previousStopLossPct) {
+        dayScanSimulationCache.clear();
+      }
     }
 
     if (typeof profitPct === "number") {

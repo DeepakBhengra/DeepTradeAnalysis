@@ -6,7 +6,6 @@ import { SimulationControls } from "../components/SimulationControls";
 import { useDayScanSimulationContext } from "../context/DayScanSimulationContext";
 import { SECTOR_WATCHLIST_SIZE } from "../data/sectorWatchlist";
 import { useDayScanLiveRefresh } from "../hooks/useDayScanLiveRefresh";
-import { useSamcoProfitPct } from "../hooks/useSamcoProfitPct";
 import {
   DAY_SCAN_SIMULATION_VARIANT_OPTIONS,
   barMinutesForSimulationVariant,
@@ -77,6 +76,15 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
     setEntryPriceMaxInput,
     entryPriceMin,
     entryPriceMax,
+    quantityInput,
+    setQuantityInput,
+    stopLossPctInput,
+    setStopLossPctInput,
+    stopLossError,
+    profitPct,
+    setProfitPct,
+    profitPctSaving,
+    sharedSyncNote,
     filteredOutEntryCount,
     data,
     loading,
@@ -92,12 +100,6 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
     deeppro3Lookback,
     setDeeppro3Lookback,
   } = useDayScanSimulationContext();
-
-  const {
-    profitPct,
-    setProfitPct,
-    saving: profitPctSaving,
-  } = useSamcoProfitPct(isActive);
 
   const hasStarted = useMemo(
     () =>
@@ -214,10 +216,44 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
                 onChange={setDeeppro3Lookback}
               />
             )}
+            <label
+              className="flex flex-col gap-1 text-xs text-kite-muted"
+              htmlFor="dayscan-sim-stop-loss"
+            >
+              Stop-loss % (blank/0 = off)
+              <input
+                id="dayscan-sim-stop-loss"
+                type="number"
+                min={0}
+                step={0.1}
+                inputMode="decimal"
+                value={stopLossPctInput}
+                placeholder="off"
+                onChange={(event) => setStopLossPctInput(event.target.value)}
+                className="w-36 rounded-sm border border-kite-border bg-kite-bg px-2 py-1.5 text-xs text-kite-text focus:border-kite-orange focus:outline-none"
+              />
+            </label>
+            <label
+              className="flex flex-col gap-1 text-xs text-kite-muted"
+              htmlFor="dayscan-sim-quantity"
+            >
+              Quantity
+              <input
+                id="dayscan-sim-quantity"
+                type="number"
+                min={1}
+                max={10000}
+                step={1}
+                inputMode="numeric"
+                value={quantityInput}
+                onChange={(event) => setQuantityInput(event.target.value)}
+                className="w-24 rounded-sm border border-kite-border bg-kite-bg px-2 py-1.5 text-xs text-kite-text focus:border-kite-orange focus:outline-none"
+              />
+            </label>
             <Deeppro1ProfitPctSelect
               id="dayscan-sim-profit-pct"
               value={profitPct}
-              disabled={busy || profitPctSaving}
+              disabled={profitPctSaving}
               onChange={(next) => {
                 void setProfitPct(next);
               }}
@@ -238,13 +274,23 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
             {descriptionForVariant(ruleVariant, profitPct, deeppro3Lookback)}
           </p>
           <p className="m-0 mt-1 text-[11px] text-kite-muted">
-            Only entries with price in ₹{entryPriceMin}–₹{entryPriceMax} are shown and
-            passed to Day Order Simulator
+            Only entries with price in ₹{entryPriceMin}–₹{entryPriceMax} are shown.
+            Day Order Simulator and Samco Trading use this same date, rule, entry range,
+            profit %, stop-loss
+            {stopLossPctInput.trim() === "" || stopLossPctInput.trim() === "0"
+              ? " (off)"
+              : ` (${stopLossPctInput}%)`}
+            , and quantity ({quantityInput || "—"}). A change here updates the other two.
             {filteredOutEntryCount > 0
-              ? ` · ${filteredOutEntryCount} entry signal(s) outside range hidden`
+              ? ` ${filteredOutEntryCount} entry signal(s) outside the range are hidden.`
               : ""}
-            . Profit % is the Deeppro1/Deeppro2/Deeppro3 mid-price target (shared Samco setting).
           </p>
+          {stopLossError && (
+            <p className="m-0 mt-1 text-[11px] text-kite-red">{stopLossError}</p>
+          )}
+          {sharedSyncNote && (
+            <p className="m-0 mt-1 text-[11px] text-kite-muted">{sharedSyncNote}</p>
+          )}
         </section>
 
         {isInitialLoad && (

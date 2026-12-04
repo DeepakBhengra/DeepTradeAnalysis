@@ -8,6 +8,7 @@ import type {
 import { DAY_ORDER_INITIAL_CASH, ORDER_QUANTITY } from "../types/dayOrder";
 import { netRealizedPnLAfterBrokerageCharges } from "./brokerageCharges";
 import {
+  applyDayOrderVisibleFrame,
   createInitialDayOrderPortfolio,
   closeDayOrderPositionAtMark,
   computeDayOrderPnL,
@@ -547,5 +548,55 @@ describe("dayOrderEngine", () => {
     expect(closed.openPositions.every((p) => !p.signalKey.includes("-sl-rev"))).toBe(
       true,
     );
+  });
+
+  it("mirrors the visible scan entries and exits, including an earlier candle", () => {
+    const early = makeSignal({
+      tradingSymbol: "ICICIBANK",
+      entryTimeIst: "09:15",
+      entryPrice: 1638.8,
+    });
+    const later = makeSignal({
+      tradingSymbol: "MPHASIS",
+      entryTimeIst: "09:15",
+      entryPrice: 2395.95,
+      scenarioNumber: 2,
+    });
+    const tooDear = makeSignal({
+      tradingSymbol: "TCS",
+      entryTimeIst: "09:15",
+      entryPrice: 4200,
+      scenarioNumber: 3,
+    });
+    const exit = makeExit(early, {
+      exitTimeIst: "09:30",
+      exitPrice: 1600,
+      targetHit: false,
+      stopLossHit: true,
+      exitReason: "stop_loss",
+    });
+
+    const portfolio = applyDayOrderVisibleFrame(
+      makePayload([early, later, tooDear], [exit], 1, "09:30"),
+      {
+        quantity: 100,
+        minEntryPrice: 1000,
+        maxEntryPrice: 3900,
+        stopLossPct: 0.6,
+        tradingSymbols: [],
+      },
+    );
+
+    const symbols = portfolio.fills
+      .filter((fill) => fill.kind === "entry")
+      .map((fill) => fill.tradingSymbol)
+      .sort();
+    expect(symbols).toEqual(["ICICIBANK", "MPHASIS"]);
+    expect(portfolio.openPositions.map((row) => row.tradingSymbol)).toEqual(["MPHASIS"]);
+    const closed = portfolio.fills.find(
+      (fill) => fill.kind === "exit" && fill.tradingSymbol === "ICICIBANK",
+    );
+    expect(closed?.exitReason).toBe("stop_loss");
+    expect(closed?.price).toBe(1600);
   });
 });

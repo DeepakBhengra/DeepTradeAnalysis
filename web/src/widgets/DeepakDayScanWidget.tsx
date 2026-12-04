@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { pushDayScanSignalsToSamco } from "../api/samco";
 import { DayScanProgressBanner } from "../components/DayScanProgressBanner";
 import { DayScanRunControls } from "../components/DayScanRunControls";
 import { DeepakRulesPanel } from "../components/DeepakRulesPanel";
@@ -31,7 +30,6 @@ import {
   type Deeppro3LookbackMinutes,
 } from "../utils/deeppro3Lookback";
 import { DAY_SCAN_LIVE_REFRESH_UNTIL_IST, todayIstDateKey } from "../utils/istTime";
-import { isSamcoRuleVariant } from "../utils/samcoRuleVariant";
 import { readLocalStorage, writeLocalStorage } from "../utils/safeStorage";
 
 const VARIANT_STORAGE_KEY = "deepak-dayscan-variant";
@@ -85,7 +83,7 @@ function descriptionForVariant(
 ): string {
   const label = DAY_SCAN_RULE_VARIANT_LABEL[variant];
   const universe = `${SECTOR_WATCHLIST_SIZE} liquid NSE stocks (Bank, IT, Metal, Insurance, Automobile, Health, Energy, FMCG, Finance, Infra, Consumer, Telecom, Defence)`;
-  const liveRefresh = ` If the selected date is today, the scan auto-refreshes every 10 minutes until ${DAY_SCAN_LIVE_REFRESH_UNTIL_IST} IST. Only new signals (not already in the Samco ledger) are applied on each push.`;
+  const liveRefresh = ` If the selected date is today, the scan auto-refreshes every 10 minutes until ${DAY_SCAN_LIVE_REFRESH_UNTIL_IST} IST. Samco Trading follows Day Scan Simulator signals, not this full-day table.`;
   switch (variant) {
     case "deepak2":
       return `Scans ${universe} using ${label} rules (session starts 10:15 IST). May take several minutes depending on Kite response time.${liveRefresh}`;
@@ -181,7 +179,6 @@ export function DeepakDayScanWidget({
     saving: profitPctSaving,
   } = useSamcoProfitPct(isActive);
   const hasRunRef = useRef(false);
-  const [samcoPushInfo, setSamcoPushInfo] = useState<string | null>(null);
 
   const variantLabel = DAY_SCAN_RULE_VARIANT_LABEL[variant];
   const entryPriceMin = parseDayScanEntryPriceInput(
@@ -199,76 +196,6 @@ export function DeepakDayScanWidget({
     }
     return filterDayScanPayloadByEntryPrice(data, entryPriceMin, entryPriceMax);
   }, [data, entryPriceMin, entryPriceMax]);
-
-  const filteredOutCount = data
-    ? data.trades.length - (filteredData?.trades.length ?? 0)
-    : 0;
-
-  useEffect(() => {
-    if (!filteredData || !isSamcoRuleVariant(variant)) {
-      return;
-    }
-
-    let cancelled = false;
-    void (async () => {
-      try {
-        const pushResult = await pushDayScanSignalsToSamco({
-          date: filteredData.date,
-          variant,
-          runAt: filteredData.runAt,
-          trades: filteredData.trades.map((trade) => ({
-            tradingSymbol: trade.tradingSymbol,
-            symbol: trade.symbol,
-            sector: trade.sector,
-            side: trade.side,
-            scenarioNumber: trade.scenarioNumber,
-            scenarioKey: trade.scenarioKey,
-            entryTimeIst: trade.entryTimeIst,
-            entryPrice: trade.entryPrice,
-            exitTimeIst: trade.exitTimeIst,
-            exitPrice: trade.exitPrice,
-            targetHit: trade.targetHit,
-            exitReason: trade.exitReason ?? null,
-            stopLossHit: trade.stopLossHit,
-            markPrice: trade.markPrice ?? null,
-          })),
-        });
-        if (!cancelled) {
-          const applied = pushResult.materialize;
-          const skipped =
-            applied?.entriesSkipped && applied.entriesSkipped > 0
-              ? ` · skipped ${applied.entriesSkipped} already-applied`
-              : "";
-          const rangeNote =
-            filteredOutCount > 0
-              ? ` · ${filteredOutCount} outside ₹${entryPriceMin}–₹${entryPriceMax}`
-              : "";
-          setSamcoPushInfo(
-            applied
-              ? `Pushed Day Scan → Samco (${variantLabel}): ${applied.entriesPlaced} new entr${applied.entriesPlaced === 1 ? "y" : "ies"} / ${applied.exitsPlaced} exit(s) applied (${applied.mode})${skipped}${rangeNote}. Duplicate signal keys are not re-sent to the ledger.`
-              : `Pushed ${filteredData.trades.length} Day Scan trade(s) to Samco Trading (${variantLabel})${rangeNote}.`,
-          );
-        }
-      } catch (pushError) {
-        if (!cancelled) {
-          const message =
-            pushError instanceof Error ? pushError.message : String(pushError);
-          setSamcoPushInfo(`Samco push skipped: ${message}`);
-        }
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    filteredData,
-    variant,
-    variantLabel,
-    filteredOutCount,
-    entryPriceMin,
-    entryPriceMax,
-  ]);
 
   const handleDeeppro3LookbackChange = (minutes: Deeppro3LookbackMinutes) => {
     setDeeppro3Lookback(minutes);
@@ -366,12 +293,6 @@ export function DeepakDayScanWidget({
         {info && (
           <section className="border border-kite-border bg-kite-surface p-3 text-xs text-kite-muted">
             {info}
-          </section>
-        )}
-
-        {samcoPushInfo && (
-          <section className="border border-kite-border bg-kite-surface p-3 text-xs text-kite-muted">
-            {samcoPushInfo}
           </section>
         )}
 

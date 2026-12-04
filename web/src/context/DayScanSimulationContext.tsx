@@ -4,6 +4,8 @@ import {
   useDayScanSimulation,
   type SimulationStatus,
 } from "../hooks/useDayScanSimulation";
+import { useSamcoProfitPct } from "../hooks/useSamcoProfitPct";
+import { useSharedSamcoSync } from "../hooks/useSharedSamcoSync";
 import type { DayScanSimulationPayload } from "../types/backtest";
 import {
   DEFAULT_DAY_SCAN_ENTRY_PRICE_MAX,
@@ -22,6 +24,14 @@ import {
 } from "../utils/deeppro3Lookback";
 import { todayIstDateKey } from "../utils/istTime";
 import { readLocalStorage, writeLocalStorage } from "../utils/safeStorage";
+import {
+  DEFAULT_SHARED_QUANTITY,
+  SHARED_QUANTITY_STORAGE_KEY,
+  SHARED_STOP_LOSS_STORAGE_KEY,
+  parseSharedQuantity,
+  parseSharedStopLossInput,
+  sharedStopLossInputError,
+} from "../utils/sharedTradeSettings";
 
 const VARIANT_STORAGE_KEY = "dayscan-simulation-variant";
 const ENTRY_MIN_STORAGE_KEY = "dayscan-simulation-entry-price-min";
@@ -54,6 +64,19 @@ export interface DayScanSimulationContextValue {
   setEntryPriceMaxInput: (value: string) => void;
   entryPriceMin: number;
   entryPriceMax: number;
+  quantityInput: string;
+  setQuantityInput: (value: string) => void;
+  quantity: number;
+  stopLossPctInput: string;
+  setStopLossPctInput: (value: string) => void;
+  /** null when blank or 0 (stop-loss off). */
+  stopLossPct: number | null;
+  stopLossError: string | null;
+  profitPct: number;
+  setProfitPct: (next: number) => Promise<unknown>;
+  profitPctSaving: boolean;
+  /** Last shared-settings / Samco signal note. */
+  sharedSyncNote: string | null;
   /** Unfiltered candle payload from the API. */
   rawData: DayScanSimulationPayload | null;
   /** Entry-price-filtered payload shared with Day Order Simulator. */
@@ -86,12 +109,23 @@ export function DayScanSimulationProvider({ children }: { children: ReactNode })
   const [entryPriceMaxInput, setEntryPriceMaxInputState] = useState(() =>
     readStoredPrice(ENTRY_MAX_STORAGE_KEY, DEFAULT_DAY_SCAN_ENTRY_PRICE_MAX),
   );
+  const [quantityInput, setQuantityInputState] = useState(() => {
+    const stored = readLocalStorage(SHARED_QUANTITY_STORAGE_KEY);
+    return stored == null || stored.trim() === ""
+      ? String(DEFAULT_SHARED_QUANTITY)
+      : stored;
+  });
+  const [stopLossPctInput, setStopLossPctInputState] = useState(() => {
+    const stored = readLocalStorage(SHARED_STOP_LOSS_STORAGE_KEY);
+    return stored ?? "";
+  });
   const simulation = useDayScanSimulation(
     analysisDate,
     ruleVariant,
     () => new Date(),
     deeppro3Lookback,
   );
+  const profit = useSamcoProfitPct(true);
 
   const setRuleVariant = (variant: DayScanSimulationVariant) => {
     setRuleVariantState(variant);
@@ -108,6 +142,16 @@ export function DayScanSimulationProvider({ children }: { children: ReactNode })
     writeLocalStorage(ENTRY_MAX_STORAGE_KEY, value);
   };
 
+  const setQuantityInput = (value: string) => {
+    setQuantityInputState(value);
+    writeLocalStorage(SHARED_QUANTITY_STORAGE_KEY, value);
+  };
+
+  const setStopLossPctInput = (value: string) => {
+    setStopLossPctInputState(value);
+    writeLocalStorage(SHARED_STOP_LOSS_STORAGE_KEY, value);
+  };
+
   const entryPriceMin = parseDayScanEntryPriceInput(
     entryPriceMinInput,
     DEFAULT_DAY_SCAN_ENTRY_PRICE_MIN,
@@ -116,6 +160,10 @@ export function DayScanSimulationProvider({ children }: { children: ReactNode })
     entryPriceMaxInput,
     DEFAULT_DAY_SCAN_ENTRY_PRICE_MAX,
   );
+  const parsedQuantity = parseSharedQuantity(quantityInput);
+  const quantity = parsedQuantity ?? Number.NaN;
+  const stopLossPct = parseSharedStopLossInput(stopLossPctInput);
+  const stopLossError = sharedStopLossInputError(stopLossPctInput);
 
   const data = useMemo(() => {
     if (!simulation.data) {
@@ -127,6 +175,24 @@ export function DayScanSimulationProvider({ children }: { children: ReactNode })
       entryPriceMax,
     );
   }, [simulation.data, entryPriceMin, entryPriceMax]);
+
+  const { note: sharedSyncNote } = useSharedSamcoSync({
+    ruleVariant,
+    entryPriceMin,
+    entryPriceMax,
+    quantityInput,
+    stopLossPctInput,
+    setQuantityInput,
+    setStopLossPctInput,
+    data,
+    refetchCurrent: simulation.refetchCurrent,
+  });
+
+  const setProfitPct = async (next: number) => {
+    const saved = await profit.setProfitPct(next);
+    simulation.refetchCurrent();
+    return saved;
+  };
 
   const filteredOutEntryCount = simulation.data
     ? simulation.data.entries.length - (data?.entries.length ?? 0)
@@ -146,6 +212,17 @@ export function DayScanSimulationProvider({ children }: { children: ReactNode })
     setEntryPriceMaxInput,
     entryPriceMin,
     entryPriceMax,
+    quantityInput,
+    setQuantityInput,
+    quantity,
+    stopLossPctInput,
+    setStopLossPctInput,
+    stopLossPct,
+    stopLossError,
+    profitPct: profit.profitPct,
+    setProfitPct,
+    profitPctSaving: profit.saving,
+    sharedSyncNote,
     rawData: simulation.data,
     data,
     filteredOutEntryCount,

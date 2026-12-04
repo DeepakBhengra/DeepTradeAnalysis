@@ -35,6 +35,8 @@ interface UseDayScanSimulationResult {
   stop: () => void;
   /** Re-fetch the latest available candle frame (used for IST-today auto-refresh). */
   reloadLatest: () => void;
+  /** Re-fetch the candle currently on screen (stop-loss / profit changes). */
+  refetchCurrent: () => void;
 }
 
 interface FetchOptions {
@@ -492,6 +494,13 @@ export function useDayScanSimulation(
     };
   }, [clearTimer, clearWaitTimer]);
 
+  const refetchCurrent = useCallback(() => {
+    if (sessionCandleCountRef.current <= 0 && statusRef.current === "idle") {
+      return;
+    }
+    void fetchAtIndex(sessionIndexRef.current);
+  }, [fetchAtIndex]);
+
   return {
     data,
     loading,
@@ -504,5 +513,6 @@ export function useDayScanSimulation(
     pause,
     stop,
     reloadLatest,
+    refetchCurrent,
   };
 }

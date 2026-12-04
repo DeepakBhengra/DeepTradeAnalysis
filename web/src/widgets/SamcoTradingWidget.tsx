@@ -4,12 +4,13 @@ import { Deeppro1ProfitPctSelect } from "../components/Deeppro1ProfitPctSelect";
 import { SamcoOrdersPanels } from "../components/SamcoOrdersPanels";
 import { SamcoPnLPanel } from "../components/SamcoPnLPanel";
 import { SamcoTradeAnalysisPanel } from "../components/SamcoTradeAnalysisPanel";
+import { useDayScanSimulationContext } from "../context/DayScanSimulationContext";
 import { useSamcoTrading } from "../hooks/useSamcoTrading";
 import {
-  SAMCO_RULE_VARIANT_LABEL,
-  SAMCO_RULE_VARIANT_OPTIONS,
-  type SamcoRuleVariant,
-} from "../utils/samcoRuleVariant";
+  DAY_SCAN_SIMULATION_VARIANT_LABEL,
+  DAY_SCAN_SIMULATION_VARIANT_OPTIONS,
+  type DayScanSimulationVariant,
+} from "../utils/dayScanSimulationVariant";
 
 interface SamcoTradingWidgetProps {
   isActive: boolean;
@@ -43,18 +44,6 @@ export function SamcoTradingWidget({ isActive }: SamcoTradingWidgetProps) {
     logs,
     logDate,
     setLogDate,
-    quantityInput,
-    setQuantityInput,
-    minPriceInput,
-    setMinPriceInput,
-    maxPriceInput,
-    setMaxPriceInput,
-    stopLossPctInput,
-    setStopLossPctInput,
-    profitPctInput,
-    applyProfitPct,
-    ruleVariantInput,
-    applyRuleVariant,
     loading,
     refreshing,
     error,
@@ -65,19 +54,33 @@ export function SamcoTradingWidget({ isActive }: SamcoTradingWidgetProps) {
     refresh,
     setDryRun,
     setLiveTrading,
-    applyDayQuantity,
-    applyEntryPriceRange,
-    applyStopLossPct,
-    applyTradingParams,
     refreshSession,
     downloadLogs,
     squareOffPosition,
     exitingSignalKey,
   } = useSamcoTrading(isActive);
+  const {
+    analysisDate,
+    setAnalysisDate,
+    ruleVariant,
+    setRuleVariant,
+    entryPriceMinInput,
+    entryPriceMaxInput,
+    setEntryPriceMinInput,
+    setEntryPriceMaxInput,
+    quantityInput,
+    setQuantityInput,
+    stopLossPctInput,
+    setStopLossPctInput,
+    profitPct,
+    setProfitPct,
+    profitPctSaving,
+    sharedSyncNote,
+  } = useDayScanSimulationContext();
 
   const [pendingLiveEnable, setPendingLiveEnable] = useState(false);
   const ruleVariantLabel =
-    SAMCO_RULE_VARIANT_LABEL[ruleVariantInput] ?? ruleVariantInput;
+    DAY_SCAN_SIMULATION_VARIANT_LABEL[ruleVariant] ?? ruleVariant;
 
   const handleDryRunToggle = async () => {
     if (!settings) {
@@ -255,7 +258,7 @@ export function SamcoTradingWidget({ isActive }: SamcoTradingWidgetProps) {
                         ? " (historical — full day applied in dry-run)"
                         : ""
                     } · ${orders.signalSource.tradeCount} trade(s)`
-                  : "none — run Deepak Day Scan with Deeppro1 to push signals"}
+                  : "none — start Day Scan Simulator to send the same entry and exit signals"}
               </li>
               <li>
                 Mode:{" "}
@@ -306,6 +309,15 @@ export function SamcoTradingWidget({ isActive }: SamcoTradingWidgetProps) {
           </h3>
 
           <div className="mt-3 flex flex-wrap items-end gap-4">
+            <AnalysisDatePicker
+              analysisDate={analysisDate}
+              onChange={(date) => {
+                if (date) {
+                  setAnalysisDate(date);
+                }
+              }}
+              showTodayButton={false}
+            />
             <label
               className="flex flex-col gap-1 text-xs text-kite-muted"
               htmlFor="samco-rule-variant"
@@ -313,14 +325,13 @@ export function SamcoTradingWidget({ isActive }: SamcoTradingWidgetProps) {
               Rule variant
               <select
                 id="samco-rule-variant"
-                value={ruleVariantInput}
-                disabled={loading || !settings}
+                value={ruleVariant}
                 onChange={(event) =>
-                  void applyRuleVariant(event.target.value as SamcoRuleVariant)
+                  setRuleVariant(event.target.value as DayScanSimulationVariant)
                 }
-                className="min-w-[200px] rounded-sm border border-kite-border bg-kite-bg px-2 py-1.5 text-xs text-kite-text focus:border-kite-orange focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                className="min-w-[200px] rounded-sm border border-kite-border bg-kite-bg px-2 py-1.5 text-xs text-kite-text focus:border-kite-orange focus:outline-none"
               >
-                {SAMCO_RULE_VARIANT_OPTIONS.map((option) => (
+                {DAY_SCAN_SIMULATION_VARIANT_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
                   </option>
@@ -357,8 +368,8 @@ export function SamcoTradingWidget({ isActive }: SamcoTradingWidgetProps) {
                   type="number"
                   min={0}
                   step={1}
-                  value={minPriceInput}
-                  onChange={(event) => setMinPriceInput(event.target.value)}
+                  value={entryPriceMinInput}
+                  onChange={(event) => setEntryPriceMinInput(event.target.value)}
                   className="w-24 rounded-sm border border-kite-border bg-kite-bg px-2 py-1 text-xs text-kite-text"
                 />
               </label>
@@ -368,19 +379,11 @@ export function SamcoTradingWidget({ isActive }: SamcoTradingWidgetProps) {
                   type="number"
                   min={1}
                   step={1}
-                  value={maxPriceInput}
-                  onChange={(event) => setMaxPriceInput(event.target.value)}
+                  value={entryPriceMaxInput}
+                  onChange={(event) => setEntryPriceMaxInput(event.target.value)}
                   className="w-24 rounded-sm border border-kite-border bg-kite-bg px-2 py-1 text-xs text-kite-text"
                 />
               </label>
-              <button
-                type="button"
-                onClick={() => void applyEntryPriceRange()}
-                disabled={loading}
-                className="cursor-pointer rounded-sm border border-kite-border bg-kite-bg px-3 py-1.5 text-xs font-medium text-kite-text hover:bg-kite-surface disabled:opacity-50"
-              >
-                Apply range
-              </button>
             </div>
 
             <div className="flex flex-wrap items-end gap-2">
@@ -395,14 +398,6 @@ export function SamcoTradingWidget({ isActive }: SamcoTradingWidgetProps) {
                   className="w-24 rounded-sm border border-kite-border bg-kite-bg px-2 py-1 text-xs text-kite-text"
                 />
               </label>
-              <button
-                type="button"
-                onClick={() => void applyDayQuantity()}
-                disabled={loading}
-                className="cursor-pointer rounded-sm border border-kite-border bg-kite-bg px-3 py-1.5 text-xs font-medium text-kite-text hover:bg-kite-surface disabled:opacity-50"
-              >
-                Apply qty
-              </button>
             </div>
 
             <div className="flex flex-wrap items-end gap-2">
@@ -418,47 +413,27 @@ export function SamcoTradingWidget({ isActive }: SamcoTradingWidgetProps) {
                   className="w-36 rounded-sm border border-kite-border bg-kite-bg px-2 py-1 text-xs text-kite-text"
                 />
               </label>
-              <button
-                type="button"
-                onClick={() => void applyStopLossPct()}
-                disabled={loading}
-                className="cursor-pointer rounded-sm border border-kite-border bg-kite-bg px-3 py-1.5 text-xs font-medium text-kite-text hover:bg-kite-surface disabled:opacity-50"
-              >
-                Apply SL
-              </button>
               <Deeppro1ProfitPctSelect
                 id="samco-profit-pct"
-                value={profitPctInput}
-                disabled={loading}
+                value={profitPct}
+                disabled={profitPctSaving}
                 onChange={(next) => {
-                  void applyProfitPct(next);
+                  void setProfitPct(next);
                 }}
               />
-              <button
-                type="button"
-                onClick={() => void applyTradingParams()}
-                disabled={loading}
-                className="cursor-pointer rounded-sm border border-kite-orange bg-kite-orange px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
-              >
-                Apply all
-              </button>
             </div>
           </div>
 
           <p className="mt-2 text-[10px] text-kite-muted">
-            Settings date: {settings?.dateKey ?? "—"} · Rule: {ruleVariantLabel} · Saved
-            entry range: ₹{settings?.entryPriceMin ?? "—"}–₹
-            {settings?.entryPriceMax ?? "—"} · Saved qty:{" "}
-            {settings?.effectiveQuantity ?? "—"} · Stop-loss:{" "}
-            {settings?.stopLossPct == null
-              ? "off"
-              : `${settings.stopLossPct}%`}{" "}
-            · Profit (Deeppro1): {settings?.profitPct ?? profitPctInput}% · Env defaults: ₹
-            {settings?.envDefaultEntryPriceMin ?? "—"}–₹
-            {settings?.envDefaultEntryPriceMax ?? "—"}, qty{" "}
-            {settings?.envDefaultQuantity ?? "—"} · Click Apply to save price/qty/SL
-            edits; rule variant and profit % save on change. When SL hits, position exits at
-            mark with no reverse entry.
+            Analysis date, rule, entry range, quantity, stop-loss, and profit % match Day
+            Scan Simulator and Day Order Simulator. Editing any of them here updates the
+            other two. Saved on Samco: {settings?.dateKey ?? "—"} · ₹
+            {settings?.entryPriceMin ?? "—"}–₹{settings?.entryPriceMax ?? "—"} · qty{" "}
+            {settings?.effectiveQuantity ?? "—"} · stop-loss{" "}
+            {settings?.stopLossPct == null ? "off" : `${settings.stopLossPct}%`} · profit{" "}
+            {settings?.profitPct ?? profitPct}%. A stop-loss exit does not open a reverse
+            order.
+            {sharedSyncNote ? ` ${sharedSyncNote}` : ""}
           </p>
         </section>
 
