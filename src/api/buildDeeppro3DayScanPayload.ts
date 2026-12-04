@@ -140,8 +140,8 @@ async function scanSymbol(
 }
 
 /**
- * Day Scan for Deeppro3 — 09:15–10:15 IST BID/OFFER, BB proximity, and climb/fall
- * on the full sector watchlist.
+ * Day Scan for Deeppro3 — trailing 1 hour of 15m bars, BID/OFFER touches,
+ * BB proximity, and climb/fall, on the full sector watchlist.
  */
 export async function buildDeeppro3DayScanPayload(input: {
   date: string;

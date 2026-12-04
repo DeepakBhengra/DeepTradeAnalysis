@@ -91,10 +91,19 @@ describe("assessDeeppro3Window", () => {
     expect(assessment.side).toBe("SELL");
   });
 
-  it("waits until the 10:15 candle exists", () => {
+  it("waits until a full trailing hour of 15m bars exists", () => {
     const assessment = assessDeeppro3Window(buyWindow().slice(0, 4), DATE);
     expect(assessment.ready).toBe(false);
     expect(assessment.side).toBeNull();
+  });
+
+  it("ignores candles after the simulator bar", () => {
+    const window = buyWindow();
+    const later = bar(10, 30, 102, 102.6, 101.6, 102.4, 110, 90);
+    const assessment = assessDeeppro3Window([...window, later], DATE, window[4]);
+    expect(assessment.stockAfter).toEqual({ bid: 3, offer: 1 });
+    expect(assessment.side).toBe("BUY");
+    expect(assessment.entryTimeIst).toBe("10:15");
   });
 
   it("does not buy when BB lower proximity leads", () => {
@@ -161,7 +170,12 @@ describe("evaluateDeeppro3Day", () => {
       bar(11, 0, 101.5, 101.7, 101.4, 101.55, 110, 90),
       bar(15, 0, 101.5, 101.7, 101.4, 101.55, 110, 90),
     ];
-    const signal = evaluateDeeppro3Day(snapshots, DATE).signals[0]!;
+    const brokenHour = assessDeeppro3Window(snapshots, DATE, snapshots[5]);
+    expect(brokenHour.ready).toBe(false);
+    const day = evaluateDeeppro3Day(snapshots, DATE);
+    expect(day.signals).toHaveLength(1);
+    const signal = day.signals[0]!;
+    expect(signal.timeIst).toBe("10:15");
     expect(signal.exit?.exitReason).toBe("eod");
     expect(signal.exit?.timeIst).toBe("15:00");
     expect(signal.exit?.targetHit).toBe(false);
@@ -170,7 +184,29 @@ describe("evaluateDeeppro3Day", () => {
   it("returns a simulator decision for the watchlist path", () => {
     const decision = evaluateDeeppro3Decision(sellWindow(), DATE);
     expect(decision?.decision).toBe("SELL");
-    expect(decision?.signals[0]?.scenarioKey).toBe("deeppro3 sell morning");
+    expect(decision?.signals[0]?.scenarioKey).toBe("deeppro3 sell last hour");
     expect(decision?.signals[0]?.timeIst).toBe("10:15");
+  });
+
+  it("uses the last hour of 15m bars ending at the simulator time", () => {
+    const afternoon = [
+      bar(12, 15, 100, 100.2, 99.0, 99.5, 110, 90),
+      bar(12, 30, 99.6, 99.8, 98.8, 99.4, 110, 90),
+      bar(12, 45, 99.5, 101.2, 99.4, 100.8, 101.0, 90),
+      bar(13, 0, 100.9, 101.1, 100.0, 100.8, 101.05, 90),
+      bar(13, 15, 101.0, 102.2, 100.9, 102.0, 102.0, 90),
+    ];
+    const ready = assessDeeppro3Window(afternoon, DATE);
+    expect(ready.windowStartIst).toBe("12:15");
+    expect(ready.windowEndIst).toBe("13:15");
+    expect(ready.side).toBe("BUY");
+
+    const tooEarly = assessDeeppro3Window(afternoon.slice(0, 4), DATE);
+    expect(tooEarly.ready).toBe(false);
+
+    const day = evaluateDeeppro3Day(afternoon, DATE);
+    expect(day.signals).toHaveLength(1);
+    expect(day.signals[0]?.timeIst).toBe("13:15");
+    expect(day.signals[0]?.scenarioKey).toBe("buy_last_hour");
   });
 });

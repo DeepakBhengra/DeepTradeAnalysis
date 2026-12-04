@@ -122,17 +122,18 @@ const RULESUNPHARMA_SCENARIOS = [
 
 const DEEPPRO3_RULES = [
   "Full sector watchlist, 15-minute candles — same universe as Deeppro2",
-  "Read once from 09:15 through 10:15 IST; entry is the 10:15 candle mid",
+  "At the simulator's current 15m bar, read the last 1 hour (five 15m candles ending now)",
+  "Entry is that current candle's mid, once a full hour of bars exists",
   "Stock vs after: more BID touches than OFFER touches. A bar is BID when price reaches farther below the open than above it, and OFFER when the upper reach is larger. Only bars that already have a later price are on this graph",
   "BB proximity: more BB-upper close or crossed-by-candle-high events than BB-lower close or crossed-by-candle-low events",
-  "Stock vs IST time: the 10:15 close is above the 09:15 close, and BID touches outnumber OFFER touches",
+  "Stock vs IST time: the latest close is above the close from 1 hour earlier, and BID touches outnumber OFFER touches",
   "SELL is the opposite on all three: more OFFER than BID on both graphs, more BB-lower than BB-upper, and the close falls",
-  "Exits: selected Profit % target, breakeven after 0.3% then return to entry, or forced 15:00 exit",
+  "One position at a time. Exits: selected Profit % target, breakeven after 0.3% then return to entry, or forced 15:00 exit",
 ];
 
 const DEEPPRO3_SCENARIOS = [
-  { label: "buy morning", side: "BUY" as const, number: 1 },
-  { label: "sell morning", side: "SELL" as const, number: 1 },
+  { label: "buy last hour", side: "BUY" as const, number: 1 },
+  { label: "sell last hour", side: "SELL" as const, number: 1 },
 ];
 
 const FAVOURABLE_SYMBOL_SCENARIOS = [
@@ -314,7 +315,7 @@ export function DeepakRulesPanel({
                 : variant === "deeppro2"
                   ? `${sessionLabel} · Same SMI cross logic as Deeppro1 on 5-minute candles · entries until 11:45 IST · exits: selected Profit % target (default 0.45%) / 0.3%→breakeven / opposite flip / 15:00 force · day scan evaluates the full watchlist.`
                   : variant === "deeppro3"
-                    ? `${sessionLabel} · 09:15–10:15 IST · more BID than OFFER on stock-vs-after · more BB-upper proximity than BB-lower · climbing stock-vs-time with more BID than OFFER · SELL is the opposite · entry at 10:15 · exits: selected Profit % / 0.3%→breakeven / 15:00 force · full watchlist.`
+                    ? `${sessionLabel} · last 1 hour of 15m bars ending at the simulator time · more BID than OFFER on stock-vs-after · more BB-upper proximity than BB-lower · climbing stock-vs-time with more BID than OFFER · SELL is the opposite · one position at a time · exits: selected Profit % / 0.3%→breakeven / 15:00 force · full watchlist.`
                 : variant === "rulePnb"
                   ? `${sessionLabel} · PNB-only rule · favourable profit-range RSI / Stch Mtm / BB proximity gates · not mixed with Deepak or Deeppro · day scan evaluates PNB only.`
                   : variant === "ruleSunpharma"
