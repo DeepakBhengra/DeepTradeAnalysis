@@ -50,6 +50,9 @@ function descriptionForVariant(
   if (variant === "deeppro2") {
     return `Replay Deeppro2 — same SMI cross logic as Deeppro1 on 5-minute candles until 11:45 IST (exits: ${profitPct}% target / 0.3%→breakeven / opposite flip / 15:00 force) across ${universe} from 09:15–15:00 IST (10s per 5m candle). First Start loads market data (~1–2 min); later candles advance quickly from cache.${liveNote}`;
   }
+  if (variant === "deeppro3") {
+    return `Replay Deeppro3 across ${universe} from 09:15–15:00 IST (10s per 15m candle). At 10:15 it buys when 09:15–10:15 has more BID touches than OFFER touches on stock-vs-after, more BB-upper proximity than BB-lower, and a climbing stock-vs-time path with more BID touches than OFFER touches. Sell is the opposite. Exits: ${profitPct}% target / 0.3%→breakeven / 15:00 force. First Start loads market data (~1–2 min); later candles advance quickly from cache.${liveNote}`;
+  }
   const label =
     DAY_SCAN_SIMULATION_VARIANT_OPTIONS.find((option) => option.value === variant)
       ?.label ?? variant;
@@ -221,7 +224,7 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
             {filteredOutEntryCount > 0
               ? ` · ${filteredOutEntryCount} entry signal(s) outside range hidden`
               : ""}
-            . Profit % is the Deeppro1/Deeppro2 mid-price target (shared Samco setting).
+            . Profit % is the Deeppro1/Deeppro2/Deeppro3 mid-price target (shared Samco setting).
           </p>
         </section>
 

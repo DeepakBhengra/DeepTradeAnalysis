@@ -15,6 +15,7 @@ const {
   evaluateDeepakWatchPartyDecisionMock,
   evaluateDeeppro1DecisionMock,
   evaluateDeeppro2DecisionMock,
+  evaluateDeeppro3DecisionMock,
 } = vi.hoisted(() => ({
   fetchPnbCandlesMock: vi.fn(),
   evaluateDeepakDecisionMock: vi.fn(),
@@ -22,6 +23,7 @@ const {
   evaluateDeepakWatchPartyDecisionMock: vi.fn(),
   evaluateDeeppro1DecisionMock: vi.fn(),
   evaluateDeeppro2DecisionMock: vi.fn(),
+  evaluateDeeppro3DecisionMock: vi.fn(),
 }));
 
 vi.mock("../../src/data/pnbFeed.js", () => ({
@@ -38,6 +40,10 @@ vi.mock("../../src/rules/deeppro1Decision.js", () => ({
 
 vi.mock("../../src/rules/deeppro2Decision.js", () => ({
   evaluateDeeppro2Decision: evaluateDeeppro2DecisionMock,
+}));
+
+vi.mock("../../src/rules/deeppro3Decision.js", () => ({
+  evaluateDeeppro3Decision: evaluateDeeppro3DecisionMock,
 }));
 
 vi.mock("../../src/rules/deepakDecision.js", async (importOriginal) => {
@@ -132,6 +138,7 @@ describe("buildDayScanSimulationPayload", () => {
     evaluateDeepakWatchPartyDecisionMock.mockReset();
     evaluateDeeppro1DecisionMock.mockReset();
     evaluateDeeppro2DecisionMock.mockReset();
+    evaluateDeeppro3DecisionMock.mockReset();
     cache.clear();
 
     fetchPnbCandlesMock.mockImplementation(async () =>
@@ -142,6 +149,7 @@ describe("buildDayScanSimulationPayload", () => {
     evaluateDeepakWatchPartyDecisionMock.mockReturnValue(null);
     evaluateDeeppro1DecisionMock.mockReturnValue(null);
     evaluateDeeppro2DecisionMock.mockReturnValue(null);
+    evaluateDeeppro3DecisionMock.mockReturnValue(null);
   });
 
   it("returns simulation metadata at sessionIndex 0", async () => {
@@ -327,6 +335,46 @@ describe("buildDayScanSimulationPayload", () => {
     expect(payload.entries).toHaveLength(1);
     expect(payload.entries[0]?.strategy).toBe("deeppro2");
     expect(cache.getFrame("2026-06-09", "deeppro2", 6)).toBeDefined();
+  });
+
+  it("evaluates only Deeppro3 when variant=deeppro3", async () => {
+    let callCount = 0;
+    evaluateDeeppro3DecisionMock.mockImplementation(() => {
+      callCount += 1;
+      if ((callCount - 1) % SECTOR_WATCHLIST.length !== 0) {
+        return null;
+      }
+
+      return {
+        dateKey: "2026-06-09",
+        decision: "BUY",
+        activeScenario: null,
+        scenarioTrail: [],
+        signals: [
+          {
+            ...makeSignal("10:15", "BUY"),
+            scenarioKey: "deeppro3 buy morning",
+            profitTarget: 0.45,
+          },
+        ],
+        reasons: [],
+        snapshot: {} as never,
+      };
+    });
+
+    const payload = await buildDayScanSimulationPayload({
+      date: "2026-06-09",
+      sessionIndex: 6,
+      cache,
+      variant: "deeppro3",
+    });
+
+    expect(evaluateDeeppro2DecisionMock).not.toHaveBeenCalled();
+    expect(evaluateDeeppro3DecisionMock).toHaveBeenCalled();
+    expect(payload.entries).toHaveLength(1);
+    expect(payload.entries[0]?.strategy).toBe("deeppro3");
+    expect(payload.entries[0]?.scenarioKey).toBe("deeppro3 buy morning");
+    expect(cache.getFrame("2026-06-09", "deeppro3", 6)).toBeDefined();
   });
 
   it("reveals exits only when simulated time reaches exit time", async () => {

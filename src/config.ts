@@ -743,6 +743,22 @@ export const config = {
   },
 
   /**
+   * Deeppro3 — one morning read of 09:15–10:15 IST on 15-minute candles.
+   * BUY when stock-vs-after has more BID touches than OFFER touches, BB-upper
+   * proximity outnumbers BB-lower, and stock-vs-time is climbing with more BID
+   * touches than OFFER touches. SELL is the opposite. All-stock, like Deeppro2.
+   */
+  deeppro3: {
+    windowStart: "09:15",
+    windowEnd: "10:15",
+    sessionStart: "09:15",
+    sessionEnd: "15:30",
+    forceExitIst: "15:00",
+    squareOffPct: 0.45,
+    breakevenArmPct: 0.3,
+  },
+
+  /**
    * Per-symbol favourable profit-range rules (separate from Deepak/Deeppro/RulePNB/RuleSUNPHARMA).
    * Each entry is locked to one trading symbol. Thresholds from 60d rule-free IQR studies.
    */

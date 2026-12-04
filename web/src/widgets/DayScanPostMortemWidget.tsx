@@ -37,6 +37,8 @@ const CSV_PREFIX: Record<DayScanRuleVariant, string> = {
   watchParty: "dayscan-postmortem-watch-party",
   deeppro: "dayscan-postmortem-deeppro",
   deeppro1: "dayscan-postmortem-deeppro1",
+  deeppro2: "dayscan-postmortem-deeppro2",
+  deeppro3: "dayscan-postmortem-deeppro3",
   rulePnb: "dayscan-postmortem-rule-pnb",
   ruleSunpharma: "dayscan-postmortem-rule-sunpharma",
   ruleLtm: "dayscan-postmortem-rule-ltm",
