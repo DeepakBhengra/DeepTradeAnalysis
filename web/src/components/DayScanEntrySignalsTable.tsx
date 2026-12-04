@@ -22,7 +22,10 @@ export function DayScanEntrySignalsTable({
 
       {entries.length === 0 ? (
         <p className="m-0 text-xs text-kite-muted">
-          No entry signals yet. Press Start to begin replay from 09:15 IST.
+          No entry signals yet.
+          {simulatedTimeIst
+            ? ` None through ${simulatedTimeIst} IST.`
+            : " On today's date, Start opens the latest candle before now. Earlier dates replay from 09:15 IST."}
         </p>
       ) : (
         <div className="overflow-x-auto">

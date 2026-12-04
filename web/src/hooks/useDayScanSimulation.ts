@@ -39,6 +39,8 @@ interface UseDayScanSimulationResult {
 
 interface FetchOptions {
   refresh?: boolean;
+  /** When false, return the payload without moving the visible candle. */
+  commit?: boolean;
 }
 
 export function useDayScanSimulation(
@@ -107,8 +109,12 @@ export function useDayScanSimulation(
           return null;
         }
 
-        setData(payload);
         setError(null);
+        if (options?.commit === false) {
+          return payload;
+        }
+
+        setData(payload);
         setSessionIndex(payload.simulation.sessionIndex);
         sessionIndexRef.current = payload.simulation.sessionIndex;
 
@@ -313,16 +319,38 @@ export function useDayScanSimulation(
       statusRef.current = "loading";
       sessionIndexRef.current = 0;
 
-      const payload = await fetchAtIndex(0);
-      setLoading(false);
+      const live = shouldKeepWaitingForLiveCandles();
+      // Today's session already has candles before the current clock.
+      // Open that latest candle instead of replaying from 09:15.
+      const payload = await fetchAtIndex(
+        0,
+        live ? { refresh: true, commit: false } : undefined,
+      );
 
       if (!payload) {
+        setLoading(false);
         setStatus("idle");
         statusRef.current = "idle";
         return;
       }
 
-      const maxIndex = payload.simulation.sessionCandleCount - 1;
+      const maxIndex = Math.max(0, payload.simulation.sessionCandleCount - 1);
+      if (live) {
+        const latest =
+          maxIndex > 0 ? await fetchAtIndex(maxIndex) : await fetchAtIndex(0);
+        setLoading(false);
+        if (!latest || statusRef.current !== "loading") {
+          if (statusRef.current === "loading") {
+            setStatus("idle");
+            statusRef.current = "idle";
+          }
+          return;
+        }
+        enterLiveWait({ probeImmediately: false });
+        return;
+      }
+
+      setLoading(false);
       if (maxIndex <= 0 && shouldKeepWaitingForLiveCandles()) {
         enterLiveWait();
         return;

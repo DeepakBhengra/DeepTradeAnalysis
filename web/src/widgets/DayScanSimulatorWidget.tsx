@@ -12,7 +12,10 @@ import {
   barMinutesForSimulationVariant,
   type DayScanSimulationVariant,
 } from "../utils/dayScanSimulationVariant";
-import { DAY_SCAN_LIVE_REFRESH_UNTIL_IST } from "../utils/istTime";
+import {
+  DAY_SCAN_LIVE_REFRESH_UNTIL_IST,
+  shouldLiveRefreshDayScan,
+} from "../utils/istTime";
 import { Deeppro1ProfitPctSelect } from "../components/Deeppro1ProfitPctSelect";
 import { Deeppro3LookbackSelect } from "../components/Deeppro3LookbackSelect";
 
@@ -30,7 +33,7 @@ function descriptionForVariant(
   deeppro3Lookback: number,
 ): string {
   const barMinutes = barMinutesForSimulationVariant(variant);
-  const liveNote = ` If the selected date is today, after Start the simulator keeps waiting for each next ${barMinutes}m candle (re-scanning around candle close) until ${DAY_SCAN_LIVE_REFRESH_UNTIL_IST} IST.`;
+  const liveNote = ` If the selected date is today, Start opens the latest candle before the current time, then waits for each next ${barMinutes}m candle until ${DAY_SCAN_LIVE_REFRESH_UNTIL_IST} IST.`;
   const universe = `${SECTOR_WATCHLIST_SIZE} sector stocks`;
   if (variant === "all") {
     return `Replay Deepak, Deepak-2, and Watch Party signals across ${universe} from 09:15–15:00 IST (10s per 15m candle). First Start loads market data (~1–2 min); later candles advance quickly from cache.${liveNote}`;
@@ -225,6 +228,7 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
               sessionCandleCount={sessionCandleCount}
               simulatedTimeIst={simulatedTimeIst}
               loading={loading}
+              startAtLatest={shouldLiveRefreshDayScan(analysisDate)}
               onStart={start}
               onPause={pause}
               onStop={stop}
