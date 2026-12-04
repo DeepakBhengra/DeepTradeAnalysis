@@ -95,7 +95,7 @@ function descriptionForVariant(
     case "deeppro2":
       return `Scans ${universe} with ${label} — same SMI cross logic as Deeppro1 on 5-minute candles (Stch Mtm 10,3,3) until 11:45 IST. Exits: ${profitPct}% target, breakeven after 0.3% then return to entry, opposite-cross flip (also opens the new side if ≤ 11:45), or forced 15:00 exit. May take several minutes depending on Kite response time.${liveRefresh}`;
     case "deeppro3":
-      return `Scans ${universe} with ${label}. From 09:15–10:15 IST, BUY when stock-vs-after has more BID touches than OFFER touches, BB-upper proximity outnumbers BB-lower, and stock-vs-time is climbing with more BID touches than OFFER touches. SELL is the opposite. Entry is the 10:15 candle. Exits: ${profitPct}% target, breakeven after 0.3% then return to entry, or forced 15:00 exit. May take several minutes depending on Kite response time.${liveRefresh}`;
+      return `Scans ${universe} with ${label}. At each 15-minute bar it reads the last 1 hour. BUY when that hour has more BID touches than OFFER touches on stock-vs-after, more BB-upper proximity than BB-lower, and a climbing stock-vs-time path with more BID touches than OFFER touches. SELL is the opposite. One position at a time. Exits: ${profitPct}% target, breakeven after 0.3% then return to entry, or forced 15:00 exit. May take several minutes depending on Kite response time.${liveRefresh}`;
     case "rulePnb":
       return `Scans PNB only with ${label} — a separate RSI/SMI/BB proximity rule from the PNB favourable profit-range study (BUY quality / SELL quality / BUY extended, entry before 14:00 IST). Not mixed with Deepak or Deeppro and not applied to other stocks.${liveRefresh}`;
     case "ruleSunpharma":

@@ -353,7 +353,7 @@ describe("buildDayScanSimulationPayload", () => {
         signals: [
           {
             ...makeSignal("10:15", "BUY"),
-            scenarioKey: "deeppro3 buy morning",
+            scenarioKey: "deeppro3 buy last hour",
             profitTarget: 0.45,
           },
         ],
@@ -373,7 +373,7 @@ describe("buildDayScanSimulationPayload", () => {
     expect(evaluateDeeppro3DecisionMock).toHaveBeenCalled();
     expect(payload.entries).toHaveLength(1);
     expect(payload.entries[0]?.strategy).toBe("deeppro3");
-    expect(payload.entries[0]?.scenarioKey).toBe("deeppro3 buy morning");
+    expect(payload.entries[0]?.scenarioKey).toBe("deeppro3 buy last hour");
     expect(cache.getFrame("2026-06-09", "deeppro3", 6)).toBeDefined();
   });
 

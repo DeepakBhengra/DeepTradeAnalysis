@@ -27,8 +27,10 @@ export interface Deeppro3TouchCounts {
 }
 
 export interface Deeppro3WindowAssessment {
-  /** True once both the 09:15 and 10:15 candles are present. */
+  /** True when every 15m bar in the trailing hour is present. */
   ready: boolean;
+  windowStartIst: string | null;
+  windowEndIst: string | null;
   side: Deeppro3Side | null;
   firstClose: number | null;
   lastClose: number | null;
@@ -60,7 +62,7 @@ export interface Deeppro3Signal {
   rule: "deeppro3";
   dateKey: string;
   timeIst: string;
-  scenarioKey: "buy_morning" | "sell_morning";
+  scenarioKey: "buy_last_hour" | "sell_last_hour";
   price: number;
   squareOffPct: number;
   bbMatchType: DeepakBbMatchType;
@@ -137,14 +139,17 @@ function sameDay(snapshot: IndicatorSnapshot, dateKey: string): boolean {
   return getIstTimeParts(snapshot.timestamp).dateKey === dateKey;
 }
 
-function inClockWindow(snapshot: IndicatorSnapshot, start: string, end: string): boolean {
-  const minutes = getIstTimeParts(snapshot.timestamp).minutesOfDay;
-  return minutes >= parseHmToMinutes(start) && minutes <= parseHmToMinutes(end);
+function minutesToHm(minutes: number): string {
+  const hour = Math.floor(minutes / 60);
+  const minute = minutes % 60;
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
 }
 
 function emptyAssessment(): Deeppro3WindowAssessment {
   return {
     ready: false,
+    windowStartIst: null,
+    windowEndIst: null,
     side: null,
     firstClose: null,
     lastClose: null,
@@ -163,33 +168,60 @@ function emptyAssessment(): Deeppro3WindowAssessment {
 export function assessDeeppro3Window(
   snapshots: IndicatorSnapshot[],
   dateKey: string,
-  windowStart: string = config.deeppro3.windowStart,
-  windowEnd: string = config.deeppro3.windowEnd,
+  asOf?: IndicatorSnapshot,
 ): Deeppro3WindowAssessment {
+  const endBarCandidate = asOf;
+  const endStamp = endBarCandidate?.timestamp.getTime();
   const day = snapshots
     .filter((snapshot) => sameDay(snapshot, dateKey))
+    .filter((snapshot) =>
+      isWithinIstSessionWindow(
+        snapshot.timestamp,
+        config.deeppro3.sessionStart,
+        config.deeppro3.sessionEnd,
+      ),
+    )
+    .filter((snapshot) => endStamp == null || snapshot.timestamp.getTime() <= endStamp)
     .sort((left, right) => left.timestamp.getTime() - right.timestamp.getTime());
-  const windowBars = day.filter((snapshot) =>
-    inClockWindow(snapshot, windowStart, windowEnd),
-  );
-  const hasStart = windowBars.some(
-    (snapshot) => formatIstTime(snapshot.timestamp) === windowStart,
-  );
-  const endBar = [...windowBars]
-    .reverse()
-    .find((snapshot) => formatIstTime(snapshot.timestamp) === windowEnd);
-  if (!hasStart || !endBar || windowBars.length < 2) {
+  const endBar = endBarCandidate ?? day[day.length - 1];
+  if (!endBar) {
     return emptyAssessment();
+  }
+
+  const endMinutes = getIstTimeParts(endBar.timestamp).minutesOfDay;
+  const startMinutes = endMinutes - config.deeppro3.lookbackMinutes;
+  if (startMinutes < parseHmToMinutes(config.deeppro3.sessionStart)) {
+    return emptyAssessment();
+  }
+
+  const expectedTimes: string[] = [];
+  for (
+    let minutes = startMinutes;
+    minutes <= endMinutes;
+    minutes += config.deeppro3.barMinutes
+  ) {
+    expectedTimes.push(minutesToHm(minutes));
+  }
+  const byTime = new Map(day.map((snapshot) => [formatIstTime(snapshot.timestamp), snapshot]));
+  const windowBars: IndicatorSnapshot[] = [];
+  for (const timeIst of expectedTimes) {
+    const bar = byTime.get(timeIst);
+    if (!bar) {
+      return emptyAssessment();
+    }
+    windowBars.push(bar);
   }
 
   const assessment = emptyAssessment();
   assessment.ready = true;
+  assessment.windowStartIst = expectedTimes[0] ?? null;
+  assessment.windowEndIst = expectedTimes[expectedTimes.length - 1] ?? null;
   assessment.firstClose = windowBars[0]!.close;
   assessment.lastClose = windowBars[windowBars.length - 1]!.close;
   assessment.climbing = assessment.lastClose > assessment.firstClose;
   assessment.falling = assessment.lastClose < assessment.firstClose;
-  assessment.entryTimeIst = windowEnd;
-  assessment.entryPrice = midPrice(endBar);
+  assessment.entryTimeIst = assessment.windowEndIst;
+  assessment.entryPrice = midPrice(windowBars[windowBars.length - 1]!);
 
   let upperCrossed = false;
   let lowerCrossed = false;
@@ -249,8 +281,12 @@ function reasonText(assessment: Deeppro3WindowAssessment): string {
       ? "falling"
       : "flat";
   const side = assessment.side ?? "no trade";
+  const windowLabel =
+    assessment.windowStartIst && assessment.windowEndIst
+      ? `${assessment.windowStartIst}–${assessment.windowEndIst}`
+      : "last hour";
   return (
-    `Deeppro3 ${side} 09:15–10:15: stock-vs-after BID ${assessment.stockAfter.bid} / OFFER ${assessment.stockAfter.offer}; ` +
+    `Deeppro3 ${side} ${windowLabel}: stock-vs-after BID ${assessment.stockAfter.bid} / OFFER ${assessment.stockAfter.offer}; ` +
     `BB upper ${assessment.bbUpper} / lower ${assessment.bbLower}; ` +
     `stock-vs-time ${direction} ${path} with BID ${assessment.stockTime.bid} / OFFER ${assessment.stockTime.offer}`
   );
@@ -276,66 +312,86 @@ function resolveSquareOffPct(options?: Deeppro3EvaluateOptions): number {
   return config.deeppro3.squareOffPct;
 }
 
-export function simulateDeeppro3Exit(
-  snapshots: IndicatorSnapshot[],
-  dateKey: string,
-  entryIndex: number,
-  side: Deeppro3Side,
-  entryMid: number,
+interface OpenDeeppro3 {
+  side: Deeppro3Side;
+  entryIndex: number;
+  entryPrice: number;
+  bbMatchType: DeepakBbMatchType;
+  assessment: Deeppro3WindowAssessment;
+  armedForBreakeven: boolean;
+}
+
+function exitOnBar(
+  open: OpenDeeppro3,
+  snap: IndicatorSnapshot,
   squareOffPct: number,
 ): Deeppro3Exit | null {
-  const { sessionStart, sessionEnd, forceExitIst, breakevenArmPct } = config.deeppro3;
-  let armedForBreakeven = false;
+  const { forceExitIst, breakevenArmPct } = config.deeppro3;
+  const timeIst = formatIstTime(snap.timestamp);
+  const exitMid = midPrice(snap);
+  const movePct = favourableMovePct(open.side, open.entryPrice, exitMid);
 
-  for (let index = entryIndex + 1; index < snapshots.length; index += 1) {
-    const snap = snapshots[index];
-    if (!snap || !sameDay(snap, dateKey)) {
-      continue;
-    }
-    if (!isWithinIstSessionWindow(snap.timestamp, sessionStart, sessionEnd)) {
-      continue;
-    }
-    const timeIst = formatIstTime(snap.timestamp);
-    const exitMid = midPrice(snap);
-    const movePct = favourableMovePct(side, entryMid, exitMid);
-
-    if (movePct >= squareOffPct) {
-      return {
-        timeIst,
-        price: exitMid,
-        targetHit: true,
-        profitPct: movePct,
-        squareOffPct,
-        exitReason: "target",
-      };
-    }
-    if (armedForBreakeven && isBackToEntryPrice(side, entryMid, exitMid)) {
-      return {
-        timeIst,
-        price: exitMid,
-        targetHit: false,
-        profitPct: movePct,
-        squareOffPct,
-        exitReason: "breakeven",
-        breakevenArmPct,
-      };
-    }
-    if (parseHmToMinutes(timeIst) >= parseHmToMinutes(forceExitIst)) {
-      return {
-        timeIst,
-        price: exitMid,
-        targetHit: false,
-        profitPct: movePct,
-        squareOffPct,
-        exitReason: "eod",
-      };
-    }
-    if (movePct >= breakevenArmPct) {
-      armedForBreakeven = true;
-    }
+  if (movePct >= squareOffPct) {
+    return {
+      timeIst,
+      price: exitMid,
+      targetHit: true,
+      profitPct: movePct,
+      squareOffPct,
+      exitReason: "target",
+    };
   }
-
+  if (
+    open.armedForBreakeven &&
+    isBackToEntryPrice(open.side, open.entryPrice, exitMid)
+  ) {
+    return {
+      timeIst,
+      price: exitMid,
+      targetHit: false,
+      profitPct: movePct,
+      squareOffPct,
+      exitReason: "breakeven",
+      breakevenArmPct,
+    };
+  }
+  if (parseHmToMinutes(timeIst) >= parseHmToMinutes(forceExitIst)) {
+    return {
+      timeIst,
+      price: exitMid,
+      targetHit: false,
+      profitPct: movePct,
+      squareOffPct,
+      exitReason: "eod",
+    };
+  }
+  if (movePct >= breakevenArmPct) {
+    open.armedForBreakeven = true;
+  }
   return null;
+}
+
+function signalFromOpen(
+  open: OpenDeeppro3,
+  dateKey: string,
+  squareOffPct: number,
+  exit: Deeppro3Exit | null,
+): Deeppro3Signal {
+  const entryReason = reasonText(open.assessment);
+  return {
+    side: open.side,
+    rule: "deeppro3",
+    dateKey,
+    timeIst: open.assessment.entryTimeIst ?? "",
+    scenarioKey: open.side === "BUY" ? "buy_last_hour" : "sell_last_hour",
+    price: open.entryPrice,
+    squareOffPct,
+    bbMatchType: open.bbMatchType,
+    exit,
+    reasons: exit
+      ? [entryReason, exitReasonText(exit, config.deeppro3.breakevenArmPct)]
+      : [entryReason],
+  };
 }
 
 export function evaluateDeeppro3Day(
@@ -343,57 +399,62 @@ export function evaluateDeeppro3Day(
   dateKey: string,
   options?: Deeppro3EvaluateOptions,
 ): Deeppro3ScanResult {
-  const { windowStart, windowEnd } = config.deeppro3;
   const squareOffPct = resolveSquareOffPct(options);
-  const assessment = assessDeeppro3Window(snapshots, dateKey, windowStart, windowEnd);
-  const empty: Deeppro3ScanResult = {
-    dateKey,
-    rule: "deeppro3",
-    windowStart,
-    windowEnd,
-    signals: [],
-  };
-  if (!assessment.side || assessment.entryPrice == null || !assessment.entryTimeIst) {
-    return empty;
+  const sessionBars = snapshots
+    .filter(
+      (snapshot) =>
+        sameDay(snapshot, dateKey) &&
+        isWithinIstSessionWindow(
+          snapshot.timestamp,
+          config.deeppro3.sessionStart,
+          config.deeppro3.sessionEnd,
+        ),
+    )
+    .sort((left, right) => left.timestamp.getTime() - right.timestamp.getTime());
+  const signals: Deeppro3Signal[] = [];
+  let open: OpenDeeppro3 | null = null;
+  let lastWindowStart = "";
+  let lastWindowEnd = "";
+
+  for (const bar of sessionBars) {
+    const entryIndex = snapshots.indexOf(bar);
+    if (open) {
+      const exit = exitOnBar(open, bar, squareOffPct);
+      if (exit) {
+        signals.push(signalFromOpen(open, dateKey, squareOffPct, exit));
+        open = null;
+      }
+      continue;
+    }
+
+    const assessment = assessDeeppro3Window(snapshots, dateKey, bar);
+    if (assessment.windowStartIst && assessment.windowEndIst) {
+      lastWindowStart = assessment.windowStartIst;
+      lastWindowEnd = assessment.windowEndIst;
+    }
+    if (!assessment.side || assessment.entryPrice == null) {
+      continue;
+    }
+    open = {
+      side: assessment.side,
+      entryIndex,
+      entryPrice: assessment.entryPrice,
+      bbMatchType: assessment.bbMatchType,
+      assessment,
+      armedForBreakeven: false,
+    };
   }
 
-  const entryIndex = snapshots.findIndex(
-    (snapshot) =>
-      sameDay(snapshot, dateKey) &&
-      formatIstTime(snapshot.timestamp) === assessment.entryTimeIst,
-  );
-  const exit =
-    entryIndex >= 0
-      ? simulateDeeppro3Exit(
-          snapshots,
-          dateKey,
-          entryIndex,
-          assessment.side,
-          assessment.entryPrice,
-          squareOffPct,
-        )
-      : null;
-  const entryReason = reasonText(assessment);
-  const reasons = exit
-    ? [entryReason, exitReasonText(exit, config.deeppro3.breakevenArmPct)]
-    : [entryReason];
+  if (open) {
+    signals.push(signalFromOpen(open, dateKey, squareOffPct, null));
+  }
 
   return {
-    ...empty,
-    signals: [
-      {
-        side: assessment.side,
-        rule: "deeppro3",
-        dateKey,
-        timeIst: assessment.entryTimeIst,
-        scenarioKey: assessment.side === "BUY" ? "buy_morning" : "sell_morning",
-        price: assessment.entryPrice,
-        squareOffPct,
-        bbMatchType: assessment.bbMatchType,
-        exit,
-        reasons,
-      },
-    ],
+    dateKey,
+    rule: "deeppro3",
+    windowStart: lastWindowStart,
+    windowEnd: lastWindowEnd,
+    signals,
   };
 }
 
@@ -401,7 +462,7 @@ export function deeppro3SignalToTradeSignal(signal: Deeppro3Signal): DeepakTrade
   return {
     side: signal.side,
     scenarioKey:
-      signal.side === "BUY" ? "deeppro3 buy morning" : "deeppro3 sell morning",
+      signal.side === "BUY" ? "deeppro3 buy last hour" : "deeppro3 sell last hour",
     scenarioNumber: 1,
     timeIst: signal.timeIst,
     price: signal.price,

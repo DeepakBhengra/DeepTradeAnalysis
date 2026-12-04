@@ -743,14 +743,16 @@ export const config = {
   },
 
   /**
-   * Deeppro3 — one morning read of 09:15–10:15 IST on 15-minute candles.
-   * BUY when stock-vs-after has more BID touches than OFFER touches, BB-upper
-   * proximity outnumbers BB-lower, and stock-vs-time is climbing with more BID
-   * touches than OFFER touches. SELL is the opposite. All-stock, like Deeppro2.
+   * Deeppro3 — trailing hour of 15-minute candles ending at the simulator's
+   * current bar. BUY when that hour has more BID touches than OFFER touches on
+   * stock-vs-after, more BB-upper proximity than BB-lower, and a climbing
+   * stock-vs-time path with more BID touches. SELL is the opposite.
    */
   deeppro3: {
-    windowStart: "09:15",
-    windowEnd: "10:15",
+    /** How far back from the current 15m bar the read extends. */
+    lookbackMinutes: 60,
+    /** Candle size inside that hour. */
+    barMinutes: 15,
     sessionStart: "09:15",
     sessionEnd: "15:30",
     forceExitIst: "15:00",
