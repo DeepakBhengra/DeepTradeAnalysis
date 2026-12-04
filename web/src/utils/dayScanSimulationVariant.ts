@@ -29,6 +29,9 @@ export const DAY_SCAN_SIMULATION_VARIANT_LABEL: Record<
 export function barMinutesForSimulationVariant(
   variant: DayScanSimulationVariant,
 ): number {
+  if (variant === "deeppro3") {
+    return 1;
+  }
   return variant === "deeppro2" ? 5 : 15;
 }
 

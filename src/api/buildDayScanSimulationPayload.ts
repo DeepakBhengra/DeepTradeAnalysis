@@ -9,7 +9,11 @@ import { evaluateDeepakWatchPartyDecision } from "../rules/deepakWatchParty.js";
 import { evaluateDeepproDecision } from "../rules/deepproDecision.js";
 import { evaluateDeeppro1Decision } from "../rules/deeppro1Decision.js";
 import { evaluateDeeppro2Decision } from "../rules/deeppro2Decision.js";
-import { evaluateDeeppro3Decision } from "../rules/deeppro3Decision.js";
+import {
+  evaluateDeeppro3Decision,
+  parseDeeppro3LookbackMinutes,
+  type Deeppro3LookbackMinutes,
+} from "../rules/deeppro3Decision.js";
 import {
   evaluateFavourableSymbolDecision,
 } from "../rules/favourableSymbolRule.js";
@@ -48,6 +52,7 @@ import {
 import type { ChartInterval } from "../utils/chartInterval.js";
 import {
   chartIntervalForSimulationVariant,
+  simulationCacheVariant,
   dayScanStrategyForVariant,
   isFavourableSimulationVariant,
   parseDayScanSimulationVariant,
@@ -185,6 +190,7 @@ function evaluateRuleVariant(
   snapshots: ReturnType<typeof buildIndicatorSnapshots>,
   date: string,
   tradingSymbol: string,
+  lookbackMinutes: Deeppro3LookbackMinutes,
 ): { signals: DeepakTradeSignal[] } | null {
   switch (variant) {
     case "deepak2":
@@ -206,6 +212,7 @@ function evaluateRuleVariant(
     case "deeppro3":
       return evaluateDeeppro3Decision(snapshots, date, {
         squareOffPct: getSamcoProfitPct(),
+        lookbackMinutes,
       });
     case "rulePnb":
       return isRulePnbSymbol(tradingSymbol)
@@ -236,6 +243,7 @@ function evaluateSymbolAtIndex(
   cache: DayScanSimulationCache,
   variant: DayScanSimulationVariant,
   interval: ChartInterval,
+  lookbackMinutes: Deeppro3LookbackMinutes,
 ): { signals: DayScanSimulationSignal[]; error: DeepakDayScanError | null } {
   const candles = cache.getCandles(date, entry.tradingSymbol, interval);
   const fetchError = cache.getSymbolError(date, entry.tradingSymbol, interval);
@@ -321,7 +329,7 @@ function evaluateSymbolAtIndex(
   } else {
     appendDecisionSignals(
       signals,
-      evaluateRuleVariant(variant, snapshots, date, entry.tradingSymbol),
+      evaluateRuleVariant(variant, snapshots, date, entry.tradingSymbol, lookbackMinutes),
       date,
       dayScanStrategyForVariant(variant),
       entry,
@@ -338,8 +346,9 @@ async function computeDayScanSimulationFrame(input: {
   cache: DayScanSimulationCache;
   variant: DayScanSimulationVariant;
   interval: ChartInterval;
+  lookbackMinutes: Deeppro3LookbackMinutes;
 }): Promise<DayScanSimulationPayload> {
-  const { date, sessionIndex, cache, variant, interval } = input;
+  const { date, sessionIndex, cache, variant, interval, lookbackMinutes } = input;
   const sessionCandleCount = cache.getSessionCandleCount(date, interval);
   const watchlist = watchlistForSimulationVariant(variant);
 
@@ -355,7 +364,15 @@ async function computeDayScanSimulationFrame(input: {
   const results = await Promise.all(
     watchlist.map((entry) =>
       Promise.resolve().then(() =>
-        evaluateSymbolAtIndex(entry, date, sessionIndex, cache, variant, interval),
+        evaluateSymbolAtIndex(
+          entry,
+          date,
+          sessionIndex,
+          cache,
+          variant,
+          interval,
+          lookbackMinutes,
+        ),
       ),
     ),
   );
@@ -453,6 +470,8 @@ export async function buildDayScanSimulationPayload(input: {
   variant?: string | null;
   /** When true, re-fetch candles for the date (live IST-today growth). */
   refresh?: boolean;
+  /** Deeppro3 window: last 1, 5, or 10 one-minute bars. */
+  lookbackMinutes?: number | string;
 }): Promise<DayScanSimulationPayload> {
   const dateError = validateDayScanDate(input.date);
   if (dateError) {
@@ -465,6 +484,8 @@ export async function buildDayScanSimulationPayload(input: {
 
   const variant = parseDayScanSimulationVariant(input.variant);
   const interval = chartIntervalForSimulationVariant(variant);
+  const lookbackMinutes = parseDeeppro3LookbackMinutes(input.lookbackMinutes);
+  const cacheVariant = simulationCacheVariant(variant, lookbackMinutes);
 
   await input.cache.prefetch(input.date, {
     force: input.refresh === true,
@@ -497,7 +518,7 @@ export async function buildDayScanSimulationPayload(input: {
 
   const payload = await input.cache.getOrBuildFrame(
     input.date,
-    variant,
+    cacheVariant,
     input.sessionIndex,
     () =>
       computeDayScanSimulationFrame({
@@ -506,18 +527,20 @@ export async function buildDayScanSimulationPayload(input: {
         cache: input.cache,
         variant,
         interval,
+        lookbackMinutes,
       }),
   );
 
   const nextIndex = input.sessionIndex + 1;
   if (nextIndex < sessionCandleCount) {
-    input.cache.ensureFrameCached(input.date, variant, nextIndex, () =>
+    input.cache.ensureFrameCached(input.date, cacheVariant, nextIndex, () =>
       computeDayScanSimulationFrame({
         date: input.date,
         sessionIndex: nextIndex,
         cache: input.cache,
         variant,
         interval,
+        lookbackMinutes,
       }),
     );
   }

@@ -16,6 +16,10 @@ import {
   parseDayScanSimulationVariant,
   type DayScanSimulationVariant,
 } from "../utils/dayScanSimulationVariant";
+import {
+  useDeeppro3Lookback,
+  type Deeppro3LookbackMinutes,
+} from "../utils/deeppro3Lookback";
 import { todayIstDateKey } from "../utils/istTime";
 import { readLocalStorage, writeLocalStorage } from "../utils/safeStorage";
 
@@ -42,6 +46,8 @@ export interface DayScanSimulationContextValue {
   ruleVariant: DayScanSimulationVariant;
   setRuleVariant: (variant: DayScanSimulationVariant) => void;
   ruleVariantLabel: string;
+  deeppro3Lookback: Deeppro3LookbackMinutes;
+  setDeeppro3Lookback: (minutes: Deeppro3LookbackMinutes) => void;
   entryPriceMinInput: string;
   entryPriceMaxInput: string;
   setEntryPriceMinInput: (value: string) => void;
@@ -73,13 +79,19 @@ export function DayScanSimulationProvider({ children }: { children: ReactNode })
   const [analysisDate, setAnalysisDate] = useState(todayIstDateKey);
   const [ruleVariant, setRuleVariantState] =
     useState<DayScanSimulationVariant>(readStoredVariant);
+  const [deeppro3Lookback, setDeeppro3Lookback] = useDeeppro3Lookback();
   const [entryPriceMinInput, setEntryPriceMinInputState] = useState(() =>
     readStoredPrice(ENTRY_MIN_STORAGE_KEY, DEFAULT_DAY_SCAN_ENTRY_PRICE_MIN),
   );
   const [entryPriceMaxInput, setEntryPriceMaxInputState] = useState(() =>
     readStoredPrice(ENTRY_MAX_STORAGE_KEY, DEFAULT_DAY_SCAN_ENTRY_PRICE_MAX),
   );
-  const simulation = useDayScanSimulation(analysisDate, ruleVariant);
+  const simulation = useDayScanSimulation(
+    analysisDate,
+    ruleVariant,
+    () => new Date(),
+    deeppro3Lookback,
+  );
 
   const setRuleVariant = (variant: DayScanSimulationVariant) => {
     setRuleVariantState(variant);
@@ -126,6 +138,8 @@ export function DayScanSimulationProvider({ children }: { children: ReactNode })
     ruleVariant,
     setRuleVariant,
     ruleVariantLabel: DAY_SCAN_SIMULATION_VARIANT_LABEL[ruleVariant],
+    deeppro3Lookback,
+    setDeeppro3Lookback,
     entryPriceMinInput,
     entryPriceMaxInput,
     setEntryPriceMinInput,

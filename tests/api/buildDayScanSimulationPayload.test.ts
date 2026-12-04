@@ -42,9 +42,13 @@ vi.mock("../../src/rules/deeppro2Decision.js", () => ({
   evaluateDeeppro2Decision: evaluateDeeppro2DecisionMock,
 }));
 
-vi.mock("../../src/rules/deeppro3Decision.js", () => ({
-  evaluateDeeppro3Decision: evaluateDeeppro3DecisionMock,
-}));
+vi.mock("../../src/rules/deeppro3Decision.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/rules/deeppro3Decision.js")>();
+  return {
+    ...actual,
+    evaluateDeeppro3Decision: evaluateDeeppro3DecisionMock,
+  };
+});
 
 vi.mock("../../src/rules/deepakDecision.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../src/rules/deepakDecision.js")>();
@@ -353,7 +357,7 @@ describe("buildDayScanSimulationPayload", () => {
         signals: [
           {
             ...makeSignal("10:15", "BUY"),
-            scenarioKey: "deeppro3 buy last hour",
+            scenarioKey: "deeppro3 buy 5m",
             profitTarget: 0.45,
           },
         ],
@@ -373,8 +377,11 @@ describe("buildDayScanSimulationPayload", () => {
     expect(evaluateDeeppro3DecisionMock).toHaveBeenCalled();
     expect(payload.entries).toHaveLength(1);
     expect(payload.entries[0]?.strategy).toBe("deeppro3");
-    expect(payload.entries[0]?.scenarioKey).toBe("deeppro3 buy last hour");
-    expect(cache.getFrame("2026-06-09", "deeppro3", 6)).toBeDefined();
+    expect(payload.entries[0]?.scenarioKey).toBe("deeppro3 buy 5m");
+    expect(cache.getFrame("2026-06-09", "deeppro3:5", 6)).toBeDefined();
+    expect(fetchPnbCandlesMock).toHaveBeenCalledWith(
+      expect.objectContaining({ interval: "1m" }),
+    );
   });
 
   it("reveals exits only when simulated time reaches exit time", async () => {

@@ -5,6 +5,7 @@ import {
 } from "../rules/favourableSymbolRule.js";
 import type { DayScanStrategy } from "../types.js";
 import { SECTOR_WATCHLIST, type SectorWatchlistEntry } from "../symbols/sectorWatchlist.js";
+import { parseDeeppro3LookbackMinutes } from "../rules/deeppro3Decision.js";
 import type { ChartInterval } from "../utils/chartInterval.js";
 import { chartIntervalForDeepproCrossRule } from "../utils/chartInterval.js";
 
@@ -143,7 +144,24 @@ export function isFavourableSimulationVariant(
 export function chartIntervalForSimulationVariant(
   variant: DayScanSimulationVariant,
 ): ChartInterval {
-  return variant === "deeppro2" ? "5m" : "15m";
+  if (variant === "deeppro2") {
+    return "5m";
+  }
+  if (variant === "deeppro3") {
+    return "1m";
+  }
+  return "15m";
+}
+
+/** Frame-cache key. Deeppro3 windows do not share a frame. */
+export function simulationCacheVariant(
+  variant: DayScanSimulationVariant,
+  lookbackMinutes?: number,
+): string {
+  if (variant !== "deeppro3") {
+    return variant;
+  }
+  return `deeppro3:${parseDeeppro3LookbackMinutes(lookbackMinutes)}`;
 }
 
 export function watchlistForSimulationVariant(

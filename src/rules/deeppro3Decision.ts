@@ -16,9 +16,40 @@ import { classifyBbBottomMatch, classifyBbTopMatch } from "./bollingerUtils.js";
 export type Deeppro3Side = "BUY" | "SELL";
 export type Deeppro3TouchSide = "BID" | "OFFER";
 
+export const DEEPPRO3_LOOKBACK_OPTIONS = [1, 5, 10] as const;
+export type Deeppro3LookbackMinutes = (typeof DEEPPRO3_LOOKBACK_OPTIONS)[number];
+export const DEEPPRO3_DEFAULT_LOOKBACK: Deeppro3LookbackMinutes = 5;
+
+export type Deeppro3ScenarioKey =
+  | "buy_1m"
+  | "sell_1m"
+  | "buy_5m"
+  | "sell_5m"
+  | "buy_10m"
+  | "sell_10m";
+
+export function parseDeeppro3LookbackMinutes(
+  value: unknown,
+): Deeppro3LookbackMinutes {
+  const parsed = typeof value === "number" ? value : Number(value);
+  if (parsed === 1 || parsed === 5 || parsed === 10) {
+    return parsed;
+  }
+  return DEEPPRO3_DEFAULT_LOOKBACK;
+}
+
+export function deeppro3ScenarioKey(
+  side: Deeppro3Side,
+  lookbackMinutes: Deeppro3LookbackMinutes,
+): Deeppro3ScenarioKey {
+  return `${side === "BUY" ? "buy" : "sell"}_${lookbackMinutes}m`;
+}
+
 export interface Deeppro3EvaluateOptions {
   /** Override squareOffPct (mid-price favourable move %). */
   squareOffPct?: number;
+  /** Last 1, 5, or 10 one-minute bars. Defaults to 5. */
+  lookbackMinutes?: Deeppro3LookbackMinutes;
 }
 
 export interface Deeppro3TouchCounts {
@@ -27,7 +58,7 @@ export interface Deeppro3TouchCounts {
 }
 
 export interface Deeppro3WindowAssessment {
-  /** True when every 15m bar in the trailing hour is present. */
+  /** True when every 1-minute bar in the selected window is present. */
   ready: boolean;
   windowStartIst: string | null;
   windowEndIst: string | null;
@@ -62,7 +93,8 @@ export interface Deeppro3Signal {
   rule: "deeppro3";
   dateKey: string;
   timeIst: string;
-  scenarioKey: "buy_last_hour" | "sell_last_hour";
+  scenarioKey: Deeppro3ScenarioKey;
+  lookbackMinutes: Deeppro3LookbackMinutes;
   price: number;
   squareOffPct: number;
   bbMatchType: DeepakBbMatchType;
@@ -169,6 +201,7 @@ export function assessDeeppro3Window(
   snapshots: IndicatorSnapshot[],
   dateKey: string,
   asOf?: IndicatorSnapshot,
+  lookbackMinutes: Deeppro3LookbackMinutes = DEEPPRO3_DEFAULT_LOOKBACK,
 ): Deeppro3WindowAssessment {
   const endBarCandidate = asOf;
   const endStamp = endBarCandidate?.timestamp.getTime();
@@ -188,8 +221,11 @@ export function assessDeeppro3Window(
     return emptyAssessment();
   }
 
+  const lookback = parseDeeppro3LookbackMinutes(lookbackMinutes);
+  const barMinutes = config.deeppro3.barMinutes;
+  const barCount = lookback / barMinutes;
   const endMinutes = getIstTimeParts(endBar.timestamp).minutesOfDay;
-  const startMinutes = endMinutes - config.deeppro3.lookbackMinutes;
+  const startMinutes = endMinutes - (barCount - 1) * barMinutes;
   if (startMinutes < parseHmToMinutes(config.deeppro3.sessionStart)) {
     return emptyAssessment();
   }
@@ -198,7 +234,7 @@ export function assessDeeppro3Window(
   for (
     let minutes = startMinutes;
     minutes <= endMinutes;
-    minutes += config.deeppro3.barMinutes
+    minutes += barMinutes
   ) {
     expectedTimes.push(minutesToHm(minutes));
   }
@@ -216,10 +252,16 @@ export function assessDeeppro3Window(
   assessment.ready = true;
   assessment.windowStartIst = expectedTimes[0] ?? null;
   assessment.windowEndIst = expectedTimes[expectedTimes.length - 1] ?? null;
-  assessment.firstClose = windowBars[0]!.close;
+  const singleBar = windowBars.length === 1;
+  const onlyBar = windowBars[0]!;
+  assessment.firstClose = onlyBar.close;
   assessment.lastClose = windowBars[windowBars.length - 1]!.close;
-  assessment.climbing = assessment.lastClose > assessment.firstClose;
-  assessment.falling = assessment.lastClose < assessment.firstClose;
+  assessment.climbing = singleBar
+    ? onlyBar.close > onlyBar.open
+    : assessment.lastClose > assessment.firstClose;
+  assessment.falling = singleBar
+    ? onlyBar.close < onlyBar.open
+    : assessment.lastClose < assessment.firstClose;
   assessment.entryTimeIst = assessment.windowEndIst;
   assessment.entryPrice = midPrice(windowBars[windowBars.length - 1]!);
 
@@ -247,7 +289,8 @@ export function assessDeeppro3Window(
     }
     addCount(assessment.stockTime, side);
     const next = day.find((snapshot) => snapshot.timestamp.getTime() > bar.timestamp.getTime());
-    if (next) {
+    // A one-minute window has no later bar yet, so that candle is the suggestion.
+    if (singleBar || next) {
       addCount(assessment.stockAfter, side);
     }
   }
@@ -318,6 +361,7 @@ interface OpenDeeppro3 {
   entryPrice: number;
   bbMatchType: DeepakBbMatchType;
   assessment: Deeppro3WindowAssessment;
+  lookbackMinutes: Deeppro3LookbackMinutes;
   armedForBreakeven: boolean;
 }
 
@@ -383,7 +427,8 @@ function signalFromOpen(
     rule: "deeppro3",
     dateKey,
     timeIst: open.assessment.entryTimeIst ?? "",
-    scenarioKey: open.side === "BUY" ? "buy_last_hour" : "sell_last_hour",
+    scenarioKey: deeppro3ScenarioKey(open.side, open.lookbackMinutes),
+    lookbackMinutes: open.lookbackMinutes,
     price: open.entryPrice,
     squareOffPct,
     bbMatchType: open.bbMatchType,
@@ -400,6 +445,7 @@ export function evaluateDeeppro3Day(
   options?: Deeppro3EvaluateOptions,
 ): Deeppro3ScanResult {
   const squareOffPct = resolveSquareOffPct(options);
+  const lookbackMinutes = parseDeeppro3LookbackMinutes(options?.lookbackMinutes);
   const sessionBars = snapshots
     .filter(
       (snapshot) =>
@@ -427,7 +473,7 @@ export function evaluateDeeppro3Day(
       continue;
     }
 
-    const assessment = assessDeeppro3Window(snapshots, dateKey, bar);
+    const assessment = assessDeeppro3Window(snapshots, dateKey, bar, lookbackMinutes);
     if (assessment.windowStartIst && assessment.windowEndIst) {
       lastWindowStart = assessment.windowStartIst;
       lastWindowEnd = assessment.windowEndIst;
@@ -441,6 +487,7 @@ export function evaluateDeeppro3Day(
       entryPrice: assessment.entryPrice,
       bbMatchType: assessment.bbMatchType,
       assessment,
+      lookbackMinutes,
       armedForBreakeven: false,
     };
   }
@@ -461,8 +508,7 @@ export function evaluateDeeppro3Day(
 export function deeppro3SignalToTradeSignal(signal: Deeppro3Signal): DeepakTradeSignal {
   return {
     side: signal.side,
-    scenarioKey:
-      signal.side === "BUY" ? "deeppro3 buy last hour" : "deeppro3 sell last hour",
+    scenarioKey: `deeppro3 ${signal.side === "BUY" ? "buy" : "sell"} ${signal.lookbackMinutes}m`,
     scenarioNumber: 1,
     timeIst: signal.timeIst,
     price: signal.price,

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  chartIntervalForSimulationVariant,
   dayScanStrategyForVariant,
   lockedTradingSymbolForSimulationVariant,
   parseDayScanSimulationVariant,
+  simulationCacheVariant,
   watchlistForSimulationVariant,
 } from "../../src/api/dayScanSimulationVariant.js";
 import { SECTOR_WATCHLIST } from "../../src/symbols/sectorWatchlist.js";
@@ -30,5 +32,14 @@ describe("dayScanSimulationVariant", () => {
     expect(watchlistForSimulationVariant("rulePnb")).toEqual([
       expect.objectContaining({ tradingSymbol: "PNB" }),
     ]);
+  });
+
+  it("loads Deeppro3 on 1-minute candles and keeps each window in its own frame", () => {
+    expect(chartIntervalForSimulationVariant("deeppro3")).toBe("1m");
+    expect(chartIntervalForSimulationVariant("deeppro2")).toBe("5m");
+    expect(simulationCacheVariant("deeppro3", 1)).toBe("deeppro3:1");
+    expect(simulationCacheVariant("deeppro3", 10)).toBe("deeppro3:10");
+    expect(simulationCacheVariant("deeppro3", 99)).toBe("deeppro3:5");
+    expect(simulationCacheVariant("deeppro1", 1)).toBe("deeppro1");
   });
 });

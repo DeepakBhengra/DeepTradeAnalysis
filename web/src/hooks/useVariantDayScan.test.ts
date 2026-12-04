@@ -145,6 +145,7 @@ describe("useVariantDayScan", () => {
     expect(fetchDeeppro3DayScan).toHaveBeenCalledWith(
       "2026-05-11",
       expect.any(AbortSignal),
+      5,
     );
 
     rerender({ variant: "rulePnb" });

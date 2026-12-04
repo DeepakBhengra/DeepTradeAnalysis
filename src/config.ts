@@ -743,16 +743,16 @@ export const config = {
   },
 
   /**
-   * Deeppro3 — trailing hour of 15-minute candles ending at the simulator's
-   * current bar. BUY when that hour has more BID touches than OFFER touches on
-   * stock-vs-after, more BB-upper proximity than BB-lower, and a climbing
-   * stock-vs-time path with more BID touches. SELL is the opposite.
+   * Deeppro3 — 1-minute candles. The Day Scan Simulator selector reads the
+   * last 1, 5, or 10 of those minutes. BUY when that window has more BID
+   * touches than OFFER touches, more BB-upper proximity than BB-lower, and a
+   * rising path. SELL is the opposite.
    */
   deeppro3: {
-    /** How far back from the current 15m bar the read extends. */
-    lookbackMinutes: 60,
-    /** Candle size inside that hour. */
-    barMinutes: 15,
+    /** Default window when the selector is not sent. */
+    lookbackMinutes: 5,
+    /** Candle size inside the selected window. */
+    barMinutes: 1,
     sessionStart: "09:15",
     sessionEnd: "15:30",
     forceExitIst: "15:00",

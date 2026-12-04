@@ -101,6 +101,27 @@ describe("useDayScanSimulation", () => {
     );
   });
 
+  it("sends the Deeppro3 window with the simulation request", async () => {
+    const { result } = renderHook(() =>
+      useDayScanSimulation("2026-06-09", "deeppro3", () => new Date(), 10),
+    );
+
+    await act(async () => {
+      result.current.start();
+    });
+
+    await waitFor(() => {
+      expect(result.current.status).toBe("playing");
+    });
+
+    expect(fetchDayScanSimulationMock).toHaveBeenCalledWith(
+      "2026-06-09",
+      0,
+      "deeppro3",
+      { lookbackMinutes: 10 },
+    );
+  });
+
   it("pauses and resumes playback", async () => {
     const { result } = renderHook(() => useDayScanSimulation("2026-06-09"));
 

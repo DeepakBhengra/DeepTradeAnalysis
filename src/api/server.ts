@@ -976,7 +976,12 @@ app.get("/api/backtest/deeppro3/day-scan", disableSocketTimeout, async (req, res
       return;
     }
 
-    const payload = await buildDeeppro3DayScanPayload({ date: dateParam });
+    const lookbackParam =
+      typeof req.query.lookback === "string" ? req.query.lookback : undefined;
+    const payload = await buildDeeppro3DayScanPayload({
+      date: dateParam,
+      lookbackMinutes: lookbackParam,
+    });
     res.json(payload);
   } catch (error) {
     const message = formatUnknownError(error);
@@ -1381,6 +1386,8 @@ app.get("/api/backtest/day-scan/simulate", disableSocketTimeout, async (req, res
       typeof req.query.refresh === "string" ? req.query.refresh : undefined;
     const refresh =
       refreshParam === "1" || refreshParam === "true" || refreshParam === "yes";
+    const lookbackParam =
+      typeof req.query.lookback === "string" ? req.query.lookback : undefined;
 
     if (!dateParam || !isValidAnalysisDate(dateParam)) {
       res.status(400).json({ error: "Invalid or missing date. Use YYYY-MM-DD." });
@@ -1401,6 +1408,7 @@ app.get("/api/backtest/day-scan/simulate", disableSocketTimeout, async (req, res
         cache: dayScanSimulationCache,
         variant: variantParam,
         refresh,
+        lookbackMinutes: lookbackParam,
       });
       res.json(payload);
     } catch (error) {
