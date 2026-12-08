@@ -135,6 +135,21 @@ const DEEPPRO3_SCENARIOS = [
   { label: "sell 1m, 5m, or 15m", side: "SELL" as const, number: 1 },
 ];
 
+const DEEPPRO4_RULES = [
+  "Watches both live graphs for 5 minutes: stock vs after, and stock vs IST time",
+  "BUY when the stock price touches more highest-offer points than highest-bid points",
+  "BUY also when price is climbing, it touches the highest offer, and the highest bid price is within 0.20% of that offer with quantity within 25%",
+  "SELL is the opposite: more highest-bid touches, or price falling into a highest bid with the offer close to it",
+  "If the touch count and the climb/fall read disagree, Deeppro4 does not trade",
+  "Day Scan Simulator Start watches the sector list for 5 minutes from that moment and sends the signal to Day Order Simulator and Samco immediately",
+  "Shared profit % and stop-loss % are the exit",
+];
+
+const DEEPPRO4_SCENARIOS = [
+  { label: "buy 5m book", side: "BUY" as const, number: 1 },
+  { label: "sell 5m book", side: "SELL" as const, number: 1 },
+];
+
 const FAVOURABLE_SYMBOL_SCENARIOS = [
   { label: "buy quality", side: "BUY" as const, number: 1 },
   { label: "sell quality", side: "SELL" as const, number: 1 },
@@ -151,6 +166,7 @@ type RulesPanelVariant =
   | "deeppro1"
   | "deeppro2"
   | "deeppro3"
+  | "deeppro4"
   | "rulePnb"
   | "ruleSunpharma"
   | "ruleLtm"
@@ -267,6 +283,8 @@ export function DeepakRulesPanel({
               ? "Deeppro2 Buy / Sell Rules"
               : variant === "deeppro3"
                 ? "Deeppro3 Buy / Sell Rules"
+                : variant === "deeppro4"
+                  ? "Deeppro4 Buy / Sell Rules"
             : variant === "rulePnb"
               ? "RulePNB Buy / Sell Rules"
               : variant === "ruleSunpharma"
@@ -283,6 +301,8 @@ export function DeepakRulesPanel({
           ? DEEPPRO1_SCENARIOS
           : variant === "deeppro3"
             ? DEEPPRO3_SCENARIOS
+            : variant === "deeppro4"
+              ? DEEPPRO4_SCENARIOS
           : variant === "rulePnb"
             ? RULEPNB_SCENARIOS
             : variant === "ruleSunpharma"
@@ -315,6 +335,8 @@ export function DeepakRulesPanel({
                   ? `${sessionLabel} · Same SMI cross logic as Deeppro1 on 5-minute candles · entries until 11:45 IST · exits: selected Profit % target (default 0.45%) / 0.3%→breakeven / opposite flip / 15:00 force · day scan evaluates the full watchlist.`
                   : variant === "deeppro3"
                     ? `${sessionLabel} · watch the live highest-bid and highest-offer graphs for 1, 5, or 15 minutes · BB proximity is the last hour of 15-minute candles · BUY when BID leads both graphs and price is rising and BB-upper leads · SELL is the opposite.`
+                    : variant === "deeppro4"
+                      ? "Live 5-minute highest bid and offer watch for the sector list. More offer touches than bid touches is a BUY. A climb that touches the highest offer while the highest bid price and quantity stay close to that offer is also a BUY. SELL is the opposite. Profit % and stop-loss % close the trade."
                 : variant === "rulePnb"
                   ? `${sessionLabel} · PNB-only rule · favourable profit-range RSI / Stch Mtm / BB proximity gates · not mixed with Deepak or Deeppro · day scan evaluates PNB only.`
                   : variant === "ruleSunpharma"
@@ -340,6 +362,13 @@ export function DeepakRulesPanel({
           {variant === "deeppro3" && (
             <ul className="m-0 list-inside list-disc space-y-1 text-kite-muted">
               {DEEPPRO3_RULES.map((rule) => (
+                <li key={rule}>{rule}</li>
+              ))}
+            </ul>
+          )}
+          {variant === "deeppro4" && (
+            <ul className="m-0 list-inside list-disc space-y-1 text-kite-muted">
+              {DEEPPRO4_RULES.map((rule) => (
                 <li key={rule}>{rule}</li>
               ))}
             </ul>

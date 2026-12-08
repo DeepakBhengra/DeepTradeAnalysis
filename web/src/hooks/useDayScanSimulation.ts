@@ -43,7 +43,11 @@ interface FetchOptions {
   refresh?: boolean;
   /** When false, return the payload without moving the visible candle. */
   commit?: boolean;
+  /** Deeppro4 live order-book watch. */
+  watch?: "start" | "stop";
 }
+
+const DEEPPRO4_POLL_MS = 3_000;
 
 export function useDayScanSimulation(
   analysisDate: string,
@@ -67,6 +71,8 @@ export function useDayScanSimulation(
   const statusRef = useRef<SimulationStatus>("idle");
   const analysisDateRef = useRef(analysisDate);
   const nowRef = useRef(now);
+  const variantRef = useRef(variant);
+  variantRef.current = variant;
 
   useEffect(() => {
     analysisDateRef.current = analysisDate;
@@ -292,9 +298,51 @@ export function useDayScanSimulation(
     }, SIMULATION_INTERVAL_MS);
   }, [advance, clearTimer]);
 
+  const startDeeppro4Poll = useCallback(() => {
+    clearTimer();
+    timerRef.current = setInterval(() => {
+      void fetchAtIndex(0);
+    }, DEEPPRO4_POLL_MS);
+  }, [clearTimer, fetchAtIndex]);
+
   const start = useCallback(() => {
     void (async () => {
       if (statusRef.current === "playing" || statusRef.current === "waiting") {
+        return;
+      }
+
+      if (variantRef.current === "deeppro4") {
+        if (statusRef.current === "paused") {
+          setStatus("playing");
+          statusRef.current = "playing";
+          startDeeppro4Poll();
+          return;
+        }
+
+        clearTimer();
+        clearWaitTimer();
+        setLoading(true);
+        setError(null);
+        setStatus("loading");
+        statusRef.current = "loading";
+        sessionIndexRef.current = 0;
+        const payload = await fetchAtIndex(0, { refresh: true, watch: "start" });
+        setLoading(false);
+        if (!payload || statusRef.current !== "loading") {
+          if (statusRef.current === "loading") {
+            setStatus("idle");
+            statusRef.current = "idle";
+          }
+          return;
+        }
+        if (payload.deeppro4?.phase === "historical") {
+          setStatus("complete");
+          statusRef.current = "complete";
+          return;
+        }
+        setStatus("playing");
+        statusRef.current = "playing";
+        startDeeppro4Poll();
         return;
       }
 
@@ -368,6 +416,7 @@ export function useDayScanSimulation(
     enterLiveWait,
     fetchAtIndex,
     shouldKeepWaitingForLiveCandles,
+    startDeeppro4Poll,
     startTimer,
   ]);
 
@@ -413,7 +462,10 @@ export function useDayScanSimulation(
 
     void (async () => {
       setLoading(true);
-      const payload = await fetchAtIndex(0);
+      const payload = await fetchAtIndex(
+        0,
+        variantRef.current === "deeppro4" ? { watch: "stop" } : undefined,
+      );
       if (requestId !== requestIdRef.current) {
         return;
       }
@@ -433,6 +485,9 @@ export function useDayScanSimulation(
    * Force-refreshes candles so the session can grow mid-day.
    */
   const reloadLatest = useCallback(() => {
+    if (variantRef.current === "deeppro4") {
+      return;
+    }
     void (async () => {
       clearTimer();
       clearWaitTimer();
@@ -489,8 +544,23 @@ export function useDayScanSimulation(
 
   useEffect(() => {
     return () => {
+      if (variant === "deeppro4") {
+        void fetchDayScanSimulation(analysisDate, 0, "deeppro4", {
+          watch: "stop",
+        }).catch(() => undefined);
+      }
+    };
+  }, [analysisDate, variant]);
+
+  useEffect(() => {
+    return () => {
       clearTimer();
       clearWaitTimer();
+      if (variantRef.current === "deeppro4") {
+        void fetchDayScanSimulation(analysisDateRef.current, 0, "deeppro4", {
+          watch: "stop",
+        }).catch(() => undefined);
+      }
     };
   }, [clearTimer, clearWaitTimer]);
 

@@ -24,6 +24,7 @@ import {
 import { highestQuantityBid, highestQuantityOffer } from "../utils/orderBookGraph";
 import { formatTouchSideLabel } from "../utils/orderBookTouchReport";
 import type { DashboardSeriesPoint } from "../types/dashboard";
+import { Deeppro4GraphPanel } from "./Deeppro4GraphPanel";
 import { useDeeppro3Lookback } from "../utils/deeppro3Lookback";
 import { suggestDeeppro3FromGraphs } from "../utils/deeppro3GraphSuggestion";
 import { Deeppro3LookbackSelect } from "./Deeppro3LookbackSelect";
@@ -198,11 +199,13 @@ export function OrderBookFiveMinAnalysis({
   analysisWindow,
   onWindowChange,
   deeppro3,
+  deeppro4,
 }: {
   analysis: FiveMinOrderBookAnalysis;
   analysisWindow: OrderBookAnalysisWindow;
   onWindowChange: (window: OrderBookAnalysisWindow) => void;
   deeppro3?: ReactNode;
+  deeppro4?: ReactNode;
 }) {
   const rows = [...analysis.touches].reverse();
   const windowLabel = analysisWindowLabel(analysisWindow);
@@ -237,6 +240,7 @@ export function OrderBookFiveMinAnalysis({
         offer.
       </p>
       {deeppro3}
+      {deeppro4}
       {analysis.tickCount === 0 ? (
         <p className="m-0 text-xs text-kite-muted">
           Collecting {windowLabel} ticks…
@@ -688,6 +692,7 @@ export function OrderBookCard({
               bbThresholdPct={bbThresholdPct}
             />
           }
+          deeppro4={<Deeppro4GraphPanel samples={fiveMin.samples} />}
         />
       ) : null}
 

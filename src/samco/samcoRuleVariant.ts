@@ -9,7 +9,8 @@ export type SamcoRuleVariant =
   | "watchParty"
   | "deeppro"
   | "deeppro1"
-  | "deeppro2";
+  | "deeppro2"
+  | "deeppro4";
 
 export const DEFAULT_SAMCO_RULE_VARIANT: SamcoRuleVariant = "deepak+deepak2";
 
@@ -22,6 +23,7 @@ export const SAMCO_RULE_VARIANT_VALUES: readonly SamcoRuleVariant[] = [
   "deeppro",
   "deeppro1",
   "deeppro2",
+  "deeppro4",
 ] as const;
 
 export const SAMCO_RULE_VARIANT_LABEL: Record<SamcoRuleVariant, string> = {
@@ -33,6 +35,7 @@ export const SAMCO_RULE_VARIANT_LABEL: Record<SamcoRuleVariant, string> = {
   deeppro: "Deeppro",
   deeppro1: "Deeppro1",
   deeppro2: "Deeppro2",
+  deeppro4: "Deeppro4",
 };
 
 export const SAMCO_RULE_VARIANT_OPTIONS: ReadonlyArray<{
@@ -79,5 +82,8 @@ export function strategiesForSamcoRuleVariant(
       return ["deeppro1"];
     case "deeppro2":
       return ["deeppro2"];
+    case "deeppro4":
+      // Orders come from the 5-minute order-book watch, not a candle scan.
+      return [];
   }
 }

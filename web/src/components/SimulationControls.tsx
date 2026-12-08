@@ -8,6 +8,10 @@ interface SimulationControlsProps {
   loading: boolean;
   /** Today's session opens on the latest candle before now. */
   startAtLatest?: boolean;
+  /** Replaces the idle candle hint. */
+  idleHint?: string;
+  /** Replaces the running candle progress line. */
+  progressLabel?: string;
   onStart: () => void;
   onPause: () => void;
   onStop: () => void;
@@ -20,6 +24,8 @@ export function SimulationControls({
   simulatedTimeIst,
   loading,
   startAtLatest = false,
+  idleHint,
+  progressLabel,
   onStart,
   onPause,
   onStop,
@@ -37,12 +43,14 @@ export function SimulationControls({
       ? Math.round(((sessionIndex + 1) / sessionCandleCount) * 100)
       : 0;
 
-  const progressLabel =
-    simulatedTimeIst && sessionCandleCount > 0
+  const progressText =
+    progressLabel ??
+    (simulatedTimeIst && sessionCandleCount > 0
       ? `Simulation · ${simulatedTimeIst} IST · Candle ${sessionIndex + 1} / ${sessionCandleCount}`
-      : startAtLatest
-        ? "Simulation · press Start to open the latest candle before now"
-        : "Simulation · press Start to begin at 09:15 IST";
+      : idleHint ??
+        (startAtLatest
+          ? "Simulation · press Start to open the latest candle before now"
+          : "Simulation · press Start to begin at 09:15 IST"));
 
   return (
     <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -70,7 +78,7 @@ export function SimulationControls({
       >
         Stop
       </button>
-      <span className="text-xs text-kite-muted">{progressLabel}</span>
+      <span className="text-xs text-kite-muted">{progressText}</span>
       {sessionCandleCount > 0 && (
         <div className="h-1.5 w-32 overflow-hidden rounded-full bg-kite-surface">
           <div

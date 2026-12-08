@@ -91,7 +91,13 @@ export async function processLiveTradingCycle(): Promise<LiveTradingCycleResult>
     const dayScanResult = await processDayScanSignalSnapshot(
       dayScanSnapshot,
       latestCandle,
-      { mode: dryRun || !liveEnabled ? "full" : "catch_up" },
+      {
+        // Deeppro4 entries are the current minute, not a closed 15m candle.
+        mode:
+          dayScanSnapshot.variant === "deeppro4" || dryRun || !liveEnabled
+            ? "full"
+            : "catch_up",
+      },
     );
     result.signalSource = "dayscan";
     result.stocksScanned = new Set(

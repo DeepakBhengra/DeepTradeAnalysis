@@ -52,6 +52,7 @@ export function sharedStopLossInputError(text: string): string | null {
  * Day Scan Simulator `all` is the combined Deepak replay.
  * Samco stores that as `deepak+deepak2`.
  * Variants Samco cannot trade (deeppro3, single-symbol rules) return null.
+ * Deeppro4 is tradable: its 5-minute order-book signals are placed immediately.
  */
 export function simulationVariantToSamcoRule(
   variant: string,

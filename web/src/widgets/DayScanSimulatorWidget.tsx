@@ -54,6 +54,9 @@ function descriptionForVariant(
   if (variant === "deeppro2") {
     return `Replay Deeppro2 — same SMI cross logic as Deeppro1 on 5-minute candles until 11:45 IST (exits: ${profitPct}% target / 0.3%→breakeven / opposite flip / 15:00 force) across ${universe} from 09:15–15:00 IST (10s per 5m candle). First Start loads market data (~1–2 min); later candles advance quickly from cache.${liveNote}`;
   }
+  if (variant === "deeppro4") {
+    return `Deeppro4 watches the live highest-bid and highest-offer book for 5 minutes across ${universe}. BUY when the stock touches more highest-offer points than highest-bid points, or when price is climbing, touches the highest offer, and the highest bid price and quantity are close to that offer (price within 0.20%, quantity within 25%). SELL is the opposite. If the two reads disagree, there is no order. Press Start at any time on today's date. Signals appear in Day Order Simulator and Samco as soon as the 5 minutes finish, and the shared profit % and stop-loss % close them. A past date has no stored order book, so it does not invent trades.`;
+  }
   if (variant === "deeppro3") {
     const windowLabel = deeppro3Lookback === 1 ? "1 minute" : `${deeppro3Lookback} minutes`;
     return `Deeppro3 watches the live highest-bid and highest-offer graphs for the last ${windowLabel}. BUY when stock-vs-after has more BID than OFFER, stock-vs-time is climbing with more BID than OFFER, and the last hour of 15-minute candles has more BB-upper proximity than BB-lower. SELL is the opposite. The suggestion is shown on the stock dashboard next to those two graphs. This replay does not invent bid or offer touches, so it does not open a Deeppro3 trade from candles.${liveNote}`;
@@ -114,7 +117,7 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
 
   useDayScanLiveRefresh({
     date: analysisDate,
-    hasStarted,
+    hasStarted: hasStarted && ruleVariant !== "deeppro4",
     loading,
     isActive,
     run: () => {
@@ -261,10 +264,20 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
             <SimulationControls
               status={status}
               sessionIndex={sessionIndex}
-              sessionCandleCount={sessionCandleCount}
+              sessionCandleCount={ruleVariant === "deeppro4" ? 0 : sessionCandleCount}
               simulatedTimeIst={simulatedTimeIst}
               loading={loading}
-              startAtLatest={shouldLiveRefreshDayScan(analysisDate)}
+              startAtLatest={
+                ruleVariant === "deeppro4" ? false : shouldLiveRefreshDayScan(analysisDate)
+              }
+              idleHint={
+                ruleVariant === "deeppro4"
+                  ? "Deeppro4 · press Start to watch the sector list for 5 minutes"
+                  : undefined
+              }
+              progressLabel={
+                ruleVariant === "deeppro4" ? data?.deeppro4?.note : undefined
+              }
               onStart={start}
               onPause={pause}
               onStop={stop}
@@ -295,7 +308,9 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
 
         {isInitialLoad && (
           <section className="border border-kite-border bg-kite-surface p-3 text-xs text-kite-muted">
-            Loading watchlist candles for {analysisDate}… ({SECTOR_WATCHLIST_SIZE} symbols)
+            {ruleVariant === "deeppro4"
+              ? `Starting the 5-minute Deeppro4 watch for ${analysisDate}…`
+              : `Loading watchlist candles for ${analysisDate}… (${SECTOR_WATCHLIST_SIZE} symbols)`}
           </section>
         )}
 

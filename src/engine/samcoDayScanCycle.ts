@@ -102,6 +102,8 @@ function evaluateStrategy(
       });
       return result ? adaptSignals(result.signals) : null;
     }
+    case "deeppro4":
+      return null;
   }
 }
 
@@ -175,6 +177,14 @@ export async function runSamcoDayScanCycle(
   const resolvedDateKey = dateKey ?? getIstTimeParts(new Date()).dateKey;
   const resolvedVariant = ruleVariant ?? getSamcoRuleVariant();
   const strategies = strategiesForSamcoRuleVariant(resolvedVariant);
+  if (strategies.length === 0) {
+    return {
+      dateKey: resolvedDateKey,
+      ruleVariant: resolvedVariant,
+      symbols: [],
+      errors: [],
+    };
+  }
   const symbols: SamcoSymbolScanResult[] = [];
   const errors: SamcoDayScanCycleResult["errors"] = [];
   const scanOrder = buildSectorRandomizedWatchlist();

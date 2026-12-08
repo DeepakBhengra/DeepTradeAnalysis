@@ -62,6 +62,8 @@ export function dayScanVariantToSamcoStrategy(
       return "deeppro1";
     case "deeppro2":
       return "deeppro2";
+    case "deeppro4":
+      return "deeppro4";
     default:
       return null;
   }
@@ -139,7 +141,7 @@ export function ingestDayScanTrades(input: {
   const ruleVariant = dayScanVariantToSamcoRuleVariant(input.variant);
   if (!strategy || !ruleVariant) {
     throw new Error(
-      `Day Scan variant "${input.variant}" is not supported by Samco. Use all, deepak+deepak2, deepak, deepak2, deepak3, watchParty, deeppro, deeppro1, or deeppro2.`,
+      `Day Scan variant "${input.variant}" is not supported by Samco. Use all, deepak+deepak2, deepak, deepak2, deepak3, watchParty, deeppro, deeppro1, deeppro2, or deeppro4.`,
     );
   }
 

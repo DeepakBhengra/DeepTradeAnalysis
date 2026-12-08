@@ -8,6 +8,7 @@ import { normalizeStopLossPct } from "../utils/stopLossPct.js";
 import {
   DEFAULT_SAMCO_RULE_VARIANT,
   parseSamcoRuleVariant,
+  SAMCO_RULE_VARIANT_VALUES,
   type SamcoRuleVariant,
 } from "./samcoRuleVariant.js";
 
@@ -364,7 +365,7 @@ export function setSamcoRuleVariant(
   const parsed = parseSamcoRuleVariant(ruleVariant);
   if (parsed !== ruleVariant) {
     throw new Error(
-      `Invalid ruleVariant. Use one of: ${["deepak+deepak2", "deepak", "deepak2", "deepak3", "watchParty", "deeppro", "deeppro1", "deeppro2"].join(", ")}.`,
+      `Invalid ruleVariant. Use one of: ${SAMCO_RULE_VARIANT_VALUES.join(", ")}.`,
     );
   }
 
