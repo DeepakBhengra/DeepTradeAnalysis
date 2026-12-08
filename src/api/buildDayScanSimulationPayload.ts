@@ -50,6 +50,7 @@ import {
   truncateDayScanCandlesForIndex,
 } from "./dayScanSimulationCache.js";
 import type { ChartInterval } from "../utils/chartInterval.js";
+import { readDeeppro4Simulation } from "./deeppro4Watch.js";
 import {
   chartIntervalForSimulationVariant,
   simulationCacheVariant,
@@ -214,6 +215,8 @@ function evaluateRuleVariant(
         squareOffPct: getSamcoProfitPct(),
         lookbackMinutes,
       });
+    case "deeppro4":
+      return { signals: [] };
     case "rulePnb":
       return isRulePnbSymbol(tradingSymbol)
         ? evaluateRulePnbDecision(snapshots, date)
@@ -472,6 +475,8 @@ export async function buildDayScanSimulationPayload(input: {
   refresh?: boolean;
   /** Deeppro3 window: last 1, 5, or 10 one-minute bars. */
   lookbackMinutes?: number | string;
+  /** Deeppro4 live watch: start, stop, or read the in-memory book. */
+  watch?: string | null;
 }): Promise<DayScanSimulationPayload> {
   const dateError = validateDayScanDate(input.date);
   if (dateError) {
@@ -483,6 +488,11 @@ export async function buildDayScanSimulationPayload(input: {
   }
 
   const variant = parseDayScanSimulationVariant(input.variant);
+  if (variant === "deeppro4") {
+    const action =
+      input.watch === "stop" ? "stop" : input.watch === "start" || input.refresh ? "start" : "read";
+    return readDeeppro4Simulation({ date: input.date, action });
+  }
   const interval = chartIntervalForSimulationVariant(variant);
   const lookbackMinutes = parseDeeppro3LookbackMinutes(input.lookbackMinutes);
   const cacheVariant = simulationCacheVariant(variant, lookbackMinutes);

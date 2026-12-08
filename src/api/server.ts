@@ -111,6 +111,10 @@ import {
 import {
   buildDayScanSimulationPayload,
 } from "./buildDayScanSimulationPayload.js";
+import {
+  buildDeeppro4DayScanPayload,
+  readDeeppro4Simulation,
+} from "./deeppro4Watch.js";
 import { DayScanSimulationCache } from "./dayScanSimulationCache.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -486,7 +490,12 @@ app.post("/api/samco/day-scan-signals", async (req, res) => {
     // Same-day with a closed candle: catch_up so only signals through that
     // candle apply. Already-ledgered keys are skipped (no duplicate orders).
     // Before the first closed candle (or historical dates): full apply.
-    const mode = isToday && latestCandle ? "catch_up" : "full";
+    const mode =
+      snapshot.variant === "deeppro4"
+        ? "full"
+        : isToday && latestCandle
+          ? "catch_up"
+          : "full";
     const applied = await processDayScanSignalSnapshot(snapshot, latestCandle, {
       mode,
     });
@@ -1000,6 +1009,25 @@ app.get("/api/backtest/deeppro3/day-scan", disableSocketTimeout, async (req, res
   }
 });
 
+app.get("/api/backtest/deeppro4/day-scan", disableSocketTimeout, async (req, res) => {
+  try {
+    const dateParam = typeof req.query.date === "string" ? req.query.date : undefined;
+
+    if (!dateParam) {
+      res.status(400).json({ error: "Missing date. Use YYYY-MM-DD." });
+      return;
+    }
+
+    const payload = buildDeeppro4DayScanPayload({ date: dateParam });
+    res.json(payload);
+  } catch (error) {
+    const message = formatUnknownError(error);
+    const status =
+      message.includes("date") || message.includes("Invalid") ? 400 : 500;
+    res.status(status).json({ error: message });
+  }
+});
+
 app.get("/api/backtest/rule-pnb/day-scan", disableSocketTimeout, async (req, res) => {
   try {
     const dateParam = typeof req.query.date === "string" ? req.query.date : undefined;
@@ -1394,6 +1422,7 @@ app.get("/api/backtest/day-scan/simulate", disableSocketTimeout, async (req, res
       refreshParam === "1" || refreshParam === "true" || refreshParam === "yes";
     const lookbackParam =
       typeof req.query.lookback === "string" ? req.query.lookback : undefined;
+    const watchParam = typeof req.query.watch === "string" ? req.query.watch : undefined;
 
     if (!dateParam || !isValidAnalysisDate(dateParam)) {
       res.status(400).json({ error: "Invalid or missing date. Use YYYY-MM-DD." });
@@ -1415,6 +1444,7 @@ app.get("/api/backtest/day-scan/simulate", disableSocketTimeout, async (req, res
         variant: variantParam,
         refresh,
         lookbackMinutes: lookbackParam,
+        watch: watchParam,
       });
       res.json(payload);
     } catch (error) {

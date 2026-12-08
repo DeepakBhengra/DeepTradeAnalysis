@@ -117,6 +117,7 @@ describe("ingestDayScanTrades", () => {
 
   it("maps Day Scan variants and persists snapshot", () => {
     expect(dayScanVariantToSamcoStrategy("deeppro1")).toBe("deeppro1");
+    expect(dayScanVariantToSamcoStrategy("deeppro4")).toBe("deeppro4");
     const snapshot = ingestDayScanTrades({
       date: "2026-06-29",
       variant: "deeppro1",

@@ -4,6 +4,7 @@ export function formatScenarioLabel(scenarioKey: string): string {
     .replace(/^deepak-3 /, "")
     .replace(/^deepak-2 /, "")
     .replace(/^deepak /, "")
+    .replace(/^deeppro4 /, "")
     .replace(/^deeppro3 /, "")
     .replace(/^deeppro2 /, "")
     .replace(/^deeppro1 /, "")
@@ -31,6 +32,7 @@ export function formatDayScanStrategy(
     | "deeppro1"
     | "deeppro2"
     | "deeppro3"
+    | "deeppro4"
     | "rulePnb"
     | "ruleSunpharma"
     | "ruleLtm"
@@ -56,6 +58,8 @@ export function formatDayScanStrategy(
       return "Deeppro2";
     case "deeppro3":
       return "Deeppro3";
+    case "deeppro4":
+      return "Deeppro4";
     case "rulePnb":
       return "RulePNB";
     case "ruleSunpharma":

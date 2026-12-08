@@ -11,6 +11,7 @@ const fetchDeepproDayScan = vi.fn();
 const fetchDeeppro1DayScan = vi.fn();
 const fetchDeeppro2DayScan = vi.fn();
 const fetchDeeppro3DayScan = vi.fn();
+const fetchDeeppro4DayScan = vi.fn();
 const fetchRulePnbDayScan = vi.fn();
 const fetchRuleSunpharmaDayScan = vi.fn();
 const fetchFavourableSymbolDayScan = vi.fn();
@@ -31,6 +32,7 @@ vi.mock("../api/client", () => ({
   fetchDeeppro1DayScan: (...args: unknown[]) => fetchDeeppro1DayScan(...args),
   fetchDeeppro2DayScan: (...args: unknown[]) => fetchDeeppro2DayScan(...args),
   fetchDeeppro3DayScan: (...args: unknown[]) => fetchDeeppro3DayScan(...args),
+  fetchDeeppro4DayScan: (...args: unknown[]) => fetchDeeppro4DayScan(...args),
   fetchRulePnbDayScan: (...args: unknown[]) => fetchRulePnbDayScan(...args),
   fetchRuleSunpharmaDayScan: (...args: unknown[]) =>
     fetchRuleSunpharmaDayScan(...args),
@@ -79,6 +81,10 @@ describe("useVariantDayScan", () => {
     fetchDeeppro3DayScan.mockResolvedValue({
       ...payload,
       label: "deeppro3",
+    });
+    fetchDeeppro4DayScan.mockResolvedValue({
+      ...payload,
+      label: "deeppro4",
     });
     fetchRulePnbDayScan.mockResolvedValue({
       ...payload,

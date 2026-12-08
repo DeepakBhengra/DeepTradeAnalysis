@@ -650,6 +650,7 @@ export type DayScanStrategy =
   | "deeppro1"
   | "deeppro2"
   | "deeppro3"
+  | "deeppro4"
   | "rulePnb"
   | "ruleSunpharma"
   | "ruleLtm"
@@ -719,4 +720,13 @@ export interface DayScanSimulationPayload {
   marks: DayScanSimulationMark[];
   errors: DeepakDayScanError[];
   summary: DayScanSimulationSummary;
+  /** Present when the simulator is running the live Deeppro4 order-book watch. */
+  deeppro4?: {
+    phase: "idle" | "collecting" | "signaled" | "historical";
+    elapsedMs: number;
+    windowMs: number;
+    symbolCount: number;
+    sampledSymbols: number;
+    note: string;
+  };
 }

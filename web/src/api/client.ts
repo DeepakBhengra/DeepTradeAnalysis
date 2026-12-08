@@ -569,6 +569,15 @@ export async function fetchDeeppro2DayScan(
   return fetchDayScanPayload<DeepakDayScanPayload>(url, signal);
 }
 
+export async function fetchDeeppro4DayScan(
+  date: string,
+  signal?: AbortSignal,
+): Promise<DeepakDayScanPayload> {
+  const params = new URLSearchParams({ date });
+  const url = `/api/backtest/deeppro4/day-scan?${params.toString()}`;
+  return fetchDayScanPayload<DeepakDayScanPayload>(url, signal);
+}
+
 export async function fetchDeeppro3DayScan(
   date: string,
   signal?: AbortSignal,
@@ -614,7 +623,7 @@ export async function fetchDayScanSimulation(
   date: string,
   sessionIndex: number,
   variant: string = "all",
-  options?: { refresh?: boolean; lookbackMinutes?: number },
+  options?: { refresh?: boolean; lookbackMinutes?: number; watch?: "start" | "stop" },
 ): Promise<DayScanSimulationPayload> {
   const params = new URLSearchParams({
     date,
@@ -623,6 +632,9 @@ export async function fetchDayScanSimulation(
   });
   if (options?.refresh) {
     params.set("refresh", "1");
+  }
+  if (options?.watch) {
+    params.set("watch", options.watch);
   }
   if (options?.lookbackMinutes != null) {
     params.set("lookback", String(options.lookbackMinutes));

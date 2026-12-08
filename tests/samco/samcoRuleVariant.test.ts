@@ -27,6 +27,7 @@ describe("samcoRuleVariant", () => {
     ]);
     expect(strategiesForSamcoRuleVariant("deeppro1")).toEqual(["deeppro1"]);
     expect(strategiesForSamcoRuleVariant("deeppro2")).toEqual(["deeppro2"]);
+    expect(strategiesForSamcoRuleVariant("deeppro4")).toEqual([]);
     expect(strategiesForSamcoRuleVariant("watchParty")).toEqual(["watchParty"]);
   });
 });
