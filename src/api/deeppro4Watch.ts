@@ -25,7 +25,12 @@ import { formatIstTime, getIstTimeParts, isValidAnalysisDate } from "../utils/ma
 import { validateDayScanDate } from "./buildDeepakDayScanPayload.js";
 
 export const DEEPPRO4_SAMPLE_MS = 3_000;
-const DEEPPRO4_IDLE_MS = 90_000;
+/**
+ * Pause sampling when nothing has read the watch.
+ * Hidden browser tabs throttle timers, so this has to be long enough that
+ * looking at another tab does not drop the 5-minute window.
+ */
+const DEEPPRO4_IDLE_MS = 10 * 60 * 1000;
 const DEEPPRO4_MAX_SAMPLES = 2_500;
 
 export interface Deeppro4WatchStatus {
@@ -512,6 +517,8 @@ export function createDeeppro4Watch(input: {
 }
 
 let active: Deeppro4Watch | null = null;
+/** User pressed Stop. A later read must not resume that watch. */
+let stoppedByUser = false;
 
 function idlePayload(date: string, now: Date, phase: "idle" | "historical", note: string): DayScanSimulationPayload {
   const errors: DeepakDayScanError[] =
@@ -560,6 +567,7 @@ export function readDeeppro4Simulation(input: {
   if (input.date !== today) {
     if (input.action === "stop") {
       active?.stop();
+      stoppedByUser = true;
     }
     return idlePayload(
       input.date,
@@ -571,12 +579,15 @@ export function readDeeppro4Simulation(input: {
 
   if (input.action === "stop") {
     active?.stop();
+    stoppedByUser = true;
   } else if (input.action === "start") {
-    if (!active || active.date !== input.date || !active.isRunning()) {
-      active?.stop();
-      active = createDeeppro4Watch({ date: input.date });
-      active.start();
-    }
+    // Start is a new 5-minute window. A read of a paused watch resumes the same one.
+    stoppedByUser = false;
+    active?.stop();
+    active = createDeeppro4Watch({ date: input.date });
+    active.start();
+  } else if (active && active.date === input.date && !stoppedByUser && !active.isRunning()) {
+    active.start();
   }
 
   if (!active || active.date !== input.date) {
@@ -595,6 +606,19 @@ export function readDeeppro4Simulation(input: {
 export function resetDeeppro4WatchForTests(): void {
   active?.stop();
   active = null;
+  stoppedByUser = false;
+}
+
+/** Install a watch without starting a Kite session. Tests only. */
+export function setDeeppro4WatchForTests(
+  watch: Deeppro4Watch | null,
+  options?: { stoppedByUser?: boolean },
+): void {
+  if (active && active !== watch) {
+    active.stop();
+  }
+  active = watch;
+  stoppedByUser = options?.stoppedByUser ?? false;
 }
 
 export function buildDeeppro4DayScanPayload(input: {

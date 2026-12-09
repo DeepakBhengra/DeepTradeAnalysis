@@ -117,7 +117,8 @@ export function useDayOrderSimulation(): UseDayOrderSimulationResult {
   const processedSessionIndexRef = useRef<number | null>(null);
   const statusRef = useRef(status);
   statusRef.current = status;
-  const prevScanStatusRef = useRef(scanStatus);
+  // Start at idle so a scan restored as already playing still counts as just started.
+  const prevScanStatusRef = useRef<typeof scanStatus>("idle");
   const dataRef = useRef(data);
   dataRef.current = data;
 
