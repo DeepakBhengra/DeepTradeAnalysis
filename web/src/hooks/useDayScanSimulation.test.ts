@@ -2,9 +2,11 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  DEEPPRO4_POLL_MS,
   SIMULATION_INTERVAL_MS,
   useDayScanSimulation,
 } from "./useDayScanSimulation";
+import { DAY_SCAN_SIMULATION_SESSION_KEY } from "../utils/dayScanSimulationSession";
 
 const { fetchDayScanSimulationMock } = vi.hoisted(() => ({
   fetchDayScanSimulationMock: vi.fn(),
@@ -47,6 +49,7 @@ function makePayload(
 
 describe("useDayScanSimulation", () => {
   beforeEach(() => {
+    localStorage.removeItem(DAY_SCAN_SIMULATION_SESSION_KEY);
     vi.useFakeTimers({ shouldAdvanceTime: true });
     fetchDayScanSimulationMock.mockReset();
     fetchDayScanSimulationMock.mockImplementation(async (_date, index) =>
@@ -330,7 +333,7 @@ describe("useDayScanSimulation", () => {
       "2026-08-18",
       0,
       "all",
-      { refresh: true },
+      { refresh: true, commit: false },
     );
   });
 
@@ -368,5 +371,169 @@ describe("useDayScanSimulation", () => {
       "all",
       { refresh: true },
     );
+  });
+
+  it("keeps the running scan when the hook remounts", async () => {
+    fetchDayScanSimulationMock.mockImplementation(async (_date, index) => ({
+      ...makePayload(index),
+      entries: [
+        {
+          tradingSymbol: "INFY",
+          side: "BUY",
+        },
+      ],
+    }));
+
+    const first = renderHook(() => useDayScanSimulation("2026-06-09"));
+    await act(async () => {
+      first.result.current.start();
+    });
+    await waitFor(() => {
+      expect(first.result.current.status).toBe("playing");
+    });
+    expect(first.result.current.data?.entries).toHaveLength(1);
+    expect(localStorage.getItem(DAY_SCAN_SIMULATION_SESSION_KEY)).toBeTruthy();
+
+    first.unmount();
+    fetchDayScanSimulationMock.mockClear();
+
+    const second = renderHook(() => useDayScanSimulation("2026-06-09"));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(second.result.current.status).toBe("playing");
+    expect(second.result.current.simulatedTimeIst).toBe("09:15");
+    expect(second.result.current.data?.entries).toHaveLength(1);
+    expect(fetchDayScanSimulationMock).not.toHaveBeenCalled();
+    second.unmount();
+  });
+
+  it("keeps the last frame when a later fetch fails", async () => {
+    const { result } = renderHook(() => useDayScanSimulation("2026-06-09"));
+
+    await act(async () => {
+      result.current.start();
+    });
+    await waitFor(() => {
+      expect(result.current.status).toBe("playing");
+    });
+
+    fetchDayScanSimulationMock.mockRejectedValueOnce(new Error("network down"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SIMULATION_INTERVAL_MS);
+    });
+
+    expect(result.current.error).toMatch(/network down/);
+    expect(result.current.status).toBe("playing");
+    expect(result.current.simulatedTimeIst).toBe("09:15");
+    expect(result.current.data?.simulation.sessionIndex).toBe(0);
+  });
+
+  it("does not replace Deeppro4 signals with an idle empty read", async () => {
+    const signaled = {
+      ...makePayload(0, 1, "2026-12-09"),
+      entries: [{ tradingSymbol: "INFY", side: "BUY" }],
+      deeppro4: {
+        phase: "signaled" as const,
+        elapsedMs: 300_000,
+        windowMs: 300_000,
+        symbolCount: 2,
+        sampledSymbols: 2,
+        note: "Deeppro4 signaled",
+      },
+    };
+    const idle = {
+      ...makePayload(0, 1, "2026-12-09"),
+      entries: [],
+      deeppro4: {
+        phase: "idle" as const,
+        elapsedMs: 0,
+        windowMs: 300_000,
+        symbolCount: 2,
+        sampledSymbols: 0,
+        note: "Press Start",
+      },
+    };
+
+    fetchDayScanSimulationMock.mockImplementation(async (_date, _index, _variant, options) => {
+      if (options?.watch === "start") {
+        return signaled;
+      }
+      return idle;
+    });
+
+    const { result, unmount } = renderHook(() =>
+      useDayScanSimulation("2026-12-09", "deeppro4"),
+    );
+
+    await act(async () => {
+      result.current.start();
+    });
+    await waitFor(() => {
+      expect(result.current.status).toBe("playing");
+    });
+    expect(result.current.data?.entries).toHaveLength(1);
+
+    fetchDayScanSimulationMock.mockClear();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DEEPPRO4_POLL_MS);
+    });
+
+    expect(result.current.data?.entries).toHaveLength(1);
+    expect(result.current.data?.deeppro4?.note).toBe("Deeppro4 signaled");
+    expect(fetchDayScanSimulationMock).not.toHaveBeenCalledWith(
+      "2026-12-09",
+      0,
+      "deeppro4",
+      expect.objectContaining({ watch: "start" }),
+    );
+
+    fetchDayScanSimulationMock.mockClear();
+    unmount();
+    expect(fetchDayScanSimulationMock).not.toHaveBeenCalled();
+  });
+
+  it("clears a saved run when the date changes", async () => {
+    const { result, rerender } = renderHook(
+      ({ date }: { date: string }) => useDayScanSimulation(date, "deeppro4"),
+      { initialProps: { date: "2026-12-09" } },
+    );
+
+    fetchDayScanSimulationMock.mockImplementation(async () => ({
+      ...makePayload(0, 1, "2026-12-09"),
+      entries: [{ tradingSymbol: "INFY", side: "BUY" }],
+      deeppro4: {
+        phase: "collecting" as const,
+        elapsedMs: 1_000,
+        windowMs: 300_000,
+        symbolCount: 1,
+        sampledSymbols: 1,
+        note: "Watching",
+      },
+    }));
+
+    await act(async () => {
+      result.current.start();
+    });
+    await waitFor(() => {
+      expect(result.current.data?.entries).toHaveLength(1);
+    });
+
+    fetchDayScanSimulationMock.mockClear();
+    rerender({ date: "2026-12-08" });
+
+    await waitFor(() => {
+      expect(result.current.status).toBe("idle");
+    });
+    expect(result.current.data).toBeNull();
+    expect(result.current.simulatedTimeIst).toBeNull();
+    expect(fetchDayScanSimulationMock).toHaveBeenCalledWith(
+      "2026-12-09",
+      0,
+      "deeppro4",
+      { watch: "stop" },
+    );
+    expect(localStorage.getItem(DAY_SCAN_SIMULATION_SESSION_KEY)).toBeNull();
   });
 });

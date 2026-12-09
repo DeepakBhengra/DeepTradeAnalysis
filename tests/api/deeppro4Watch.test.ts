@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { createDeeppro4Watch, readDeeppro4Simulation, resetDeeppro4WatchForTests } from "../../src/api/deeppro4Watch.js";
+import {
+  createDeeppro4Watch,
+  readDeeppro4Simulation,
+  resetDeeppro4WatchForTests,
+  setDeeppro4WatchForTests,
+} from "../../src/api/deeppro4Watch.js";
 import type { KiteQuote } from "../../src/data/quoteFeed.js";
 import type { SectorWatchlistEntry } from "../../src/symbols/sectorWatchlist.js";
 
@@ -115,5 +120,79 @@ describe("deeppro4 watch", () => {
     expect(done.exits).toHaveLength(2);
     expect(done.summary.stopsHit).toBe(1);
     expect(done.summary.targetsHit).toBe(1);
+  });
+
+  it("resumes a paused watch on read and keeps the signals", async () => {
+    resetDeeppro4WatchForTests();
+    const steps = [
+      {
+        INFY: book(100, 99, 500, 100, 10),
+        TCS: book(200, 200, 10, 201, 800),
+      },
+      {
+        INFY: book(100.4, 100.4, 500, 101, 10),
+        TCS: book(199.6, 199, 10, 199.6, 800),
+      },
+      {
+        INFY: book(101, 100.2, 500, 101, 10),
+        TCS: book(199, 199, 10, 200, 800),
+      },
+    ];
+    let step = 0;
+    let clock = START;
+    const watch = createDeeppro4Watch({
+      date: "2026-12-09",
+      now: () => clock,
+      watchlist: WATCHLIST,
+      windowMs: WINDOW_MS,
+      fetchQuotes: async (symbols) => {
+        const row = steps[Math.min(step, steps.length - 1)]!;
+        const mapped: Record<string, KiteQuote> = {};
+        for (const symbol of symbols) {
+          const name = symbol.replace(/^NSE:/, "") as "INFY" | "TCS";
+          mapped[symbol] = row[name];
+        }
+        return mapped;
+      },
+    });
+
+    await watch.sampleOnce();
+    step = 1;
+    clock = START + 60_000;
+    await watch.sampleOnce();
+    step = 2;
+    clock = START + WINDOW_MS;
+    await watch.sampleOnce();
+    watch.stop();
+    expect(watch.isRunning()).toBe(false);
+
+    setDeeppro4WatchForTests(watch);
+    const resumed = readDeeppro4Simulation({
+      date: "2026-12-09",
+      action: "read",
+      now: new Date("2026-12-09T05:00:00Z"),
+    });
+    expect(watch.isRunning()).toBe(true);
+    expect(resumed.entries.map((entry) => entry.tradingSymbol).sort()).toEqual([
+      "INFY",
+      "TCS",
+    ]);
+
+    const stopped = readDeeppro4Simulation({
+      date: "2026-12-09",
+      action: "stop",
+      now: new Date("2026-12-09T05:00:00Z"),
+    });
+    expect(watch.isRunning()).toBe(false);
+    expect(stopped.entries).toHaveLength(2);
+
+    const afterStop = readDeeppro4Simulation({
+      date: "2026-12-09",
+      action: "read",
+      now: new Date("2026-12-09T05:10:00Z"),
+    });
+    expect(watch.isRunning()).toBe(false);
+    expect(afterStop.entries).toHaveLength(2);
+    resetDeeppro4WatchForTests();
   });
 });

@@ -8,6 +8,11 @@ import {
   type Deeppro3LookbackMinutes,
 } from "../utils/deeppro3Lookback";
 import {
+  clearDayScanSimulationSession,
+  readDayScanSimulationSession,
+  writeDayScanSimulationSession,
+} from "../utils/dayScanSimulationSession";
+import {
   msUntilNextBarIst,
   shouldLiveRefreshDayScan,
 } from "../utils/istTime";
@@ -47,7 +52,7 @@ interface FetchOptions {
   watch?: "start" | "stop";
 }
 
-const DEEPPRO4_POLL_MS = 3_000;
+export const DEEPPRO4_POLL_MS = 3_000;
 
 export function useDayScanSimulation(
   analysisDate: string,
@@ -55,20 +60,36 @@ export function useDayScanSimulation(
   now: () => Date = () => new Date(),
   lookbackMinutes: Deeppro3LookbackMinutes = DEEPPRO3_DEFAULT_LOOKBACK,
 ): UseDayScanSimulationResult {
-  const [data, setData] = useState<DayScanSimulationPayload | null>(null);
+  const restoredRef = useRef(
+    readDayScanSimulationSession({
+      analysisDate,
+      variant,
+      lookbackMinutes,
+    }),
+  );
+  const restored = restoredRef.current;
+  const [data, setData] = useState<DayScanSimulationPayload | null>(
+    restored?.data ?? null,
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [status, setStatus] = useState<SimulationStatus>("idle");
-  const [sessionIndex, setSessionIndex] = useState(0);
-  const [sessionCandleCount, setSessionCandleCount] = useState(0);
-  const [simulatedTimeIst, setSimulatedTimeIst] = useState<string | null>(null);
+  const [status, setStatus] = useState<SimulationStatus>(restored?.status ?? "idle");
+  const [sessionIndex, setSessionIndex] = useState(restored?.sessionIndex ?? 0);
+  const [sessionCandleCount, setSessionCandleCount] = useState(
+    restored?.sessionCandleCount ?? 0,
+  );
+  const [simulatedTimeIst, setSimulatedTimeIst] = useState<string | null>(
+    restored?.simulatedTimeIst ?? null,
+  );
 
   const requestIdRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const waitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const sessionIndexRef = useRef(0);
-  const sessionCandleCountRef = useRef(0);
-  const statusRef = useRef<SimulationStatus>("idle");
+  const sessionIndexRef = useRef(restored?.sessionIndex ?? 0);
+  const sessionCandleCountRef = useRef(restored?.sessionCandleCount ?? 0);
+  const statusRef = useRef<SimulationStatus>(restored?.status ?? "idle");
+  const dataRef = useRef<DayScanSimulationPayload | null>(restored?.data ?? null);
+  dataRef.current = data;
   const analysisDateRef = useRef(analysisDate);
   const nowRef = useRef(now);
   const variantRef = useRef(variant);
@@ -118,10 +139,21 @@ export function useDayScanSimulation(
         }
 
         setError(null);
+        // A lost server watch answers "idle" with no rows. Keep the frame already on screen.
+        const keepExisting =
+          options?.watch !== "start" &&
+          dataRef.current != null &&
+          dataRef.current.entries.length > 0 &&
+          payload.entries.length === 0 &&
+          payload.deeppro4?.phase === "idle";
+        if (keepExisting) {
+          return dataRef.current;
+        }
         if (options?.commit === false) {
           return payload;
         }
 
+        dataRef.current = payload;
         setData(payload);
         setSessionIndex(payload.simulation.sessionIndex);
         sessionIndexRef.current = payload.simulation.sessionIndex;
@@ -139,7 +171,6 @@ export function useDayScanSimulation(
 
         const message = err instanceof Error ? err.message : String(err);
         setError(message);
-        setData(null);
         return null;
       }
     },
@@ -175,7 +206,8 @@ export function useDayScanSimulation(
     setError(null);
 
     // Force re-prefetch so newly completed 15m candles extend sessionCandleCount.
-    const probe = await fetchAtIndex(0, { refresh: true });
+    // Do not commit candle 0 onto the screen; that flash looks like a refresh.
+    const probe = await fetchAtIndex(0, { refresh: true, commit: false });
     if (statusRef.current !== "waiting") {
       setLoading(false);
       return;
@@ -446,7 +478,9 @@ export function useDayScanSimulation(
     setError(null);
     setSessionCandleCount(0);
     sessionCandleCountRef.current = 0;
+    dataRef.current = null;
     setLoading(false);
+    clearDayScanSimulationSession();
   }, [clearTimer, clearWaitTimer]);
 
   const stop = useCallback(() => {
@@ -470,7 +504,7 @@ export function useDayScanSimulation(
         return;
       }
       setLoading(false);
-      if (!payload) {
+      if (!payload && !dataRef.current) {
         setData(null);
         setSessionCandleCount(0);
         sessionCandleCountRef.current = 0;
@@ -489,6 +523,7 @@ export function useDayScanSimulation(
       return;
     }
     void (async () => {
+      const previousStatus = statusRef.current;
       clearTimer();
       clearWaitTimer();
       setLoading(true);
@@ -496,13 +531,25 @@ export function useDayScanSimulation(
       setStatus("loading");
       statusRef.current = "loading";
 
+      const restorePrevious = () => {
+        setLoading(false);
+        if (statusRef.current !== "loading") {
+          return;
+        }
+        const next =
+          dataRef.current && previousStatus !== "loading" ? previousStatus : "idle";
+        setStatus(next);
+        statusRef.current = next;
+        if (next === "playing") {
+          startTimer();
+        } else if (next === "waiting") {
+          scheduleLiveCandleWait();
+        }
+      };
+
       const first = await fetchAtIndex(0, { refresh: true });
       if (!first) {
-        setLoading(false);
-        if (statusRef.current === "loading") {
-          setStatus("idle");
-          statusRef.current = "idle";
-        }
+        restorePrevious();
         return;
       }
 
@@ -510,11 +557,7 @@ export function useDayScanSimulation(
       if (lastIndex > 0) {
         const latest = await fetchAtIndex(lastIndex);
         if (!latest) {
-          setLoading(false);
-          if (statusRef.current === "loading") {
-            setStatus("idle");
-            statusRef.current = "idle";
-          }
+          restorePrevious();
           return;
         }
       }
@@ -535,32 +578,97 @@ export function useDayScanSimulation(
     clearWaitTimer,
     enterLiveWait,
     fetchAtIndex,
+    scheduleLiveCandleWait,
     shouldKeepWaitingForLiveCandles,
+    startTimer,
   ]);
 
+  const controlsRef = useRef({ analysisDate, variant, lookbackMinutes });
+  const skipPersistRef = useRef(false);
+
   useEffect(() => {
+    const previous = controlsRef.current;
+    const changed =
+      previous.analysisDate !== analysisDate ||
+      previous.variant !== variant ||
+      previous.lookbackMinutes !== lookbackMinutes;
+    controlsRef.current = { analysisDate, variant, lookbackMinutes };
+    if (!changed) {
+      return;
+    }
+    skipPersistRef.current = true;
+    if (previous.variant === "deeppro4") {
+      void fetchDayScanSimulation(previous.analysisDate, 0, "deeppro4", {
+        watch: "stop",
+      }).catch(() => undefined);
+    }
     reset();
   }, [analysisDate, lookbackMinutes, variant, reset]);
 
   useEffect(() => {
-    return () => {
-      if (variant === "deeppro4") {
-        void fetchDayScanSimulation(analysisDate, 0, "deeppro4", {
-          watch: "stop",
-        }).catch(() => undefined);
+    if (skipPersistRef.current) {
+      skipPersistRef.current = false;
+      return;
+    }
+    if (!data || status === "loading") {
+      return;
+    }
+    const statusToSave = status === "idle" ? "idle" : status;
+    if (statusToSave === "idle" && data.entries.length === 0 && !data.deeppro4) {
+      return;
+    }
+    writeDayScanSimulationSession({
+      analysisDate,
+      variant,
+      lookbackMinutes,
+      status: statusToSave,
+      data,
+      sessionIndex,
+      sessionCandleCount,
+      simulatedTimeIst,
+      savedAtMs: Date.now(),
+    });
+  }, [
+    analysisDate,
+    data,
+    lookbackMinutes,
+    sessionCandleCount,
+    sessionIndex,
+    simulatedTimeIst,
+    status,
+    variant,
+  ]);
+
+  // Resume timers for a restored run. Do not call Start — that opens a new window.
+  useEffect(() => {
+    const saved = restoredRef.current;
+    if (!saved || (saved.status !== "playing" && saved.status !== "waiting")) {
+      return;
+    }
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled || statusRef.current !== saved.status) {
+        return;
       }
+      if (saved.status === "playing") {
+        if (variantRef.current === "deeppro4") {
+          startDeeppro4Poll();
+        } else {
+          startTimer();
+        }
+        return;
+      }
+      scheduleLiveCandleWait();
+    });
+    return () => {
+      cancelled = true;
     };
-  }, [analysisDate, variant]);
+  }, [scheduleLiveCandleWait, startDeeppro4Poll, startTimer]);
 
   useEffect(() => {
     return () => {
       clearTimer();
       clearWaitTimer();
-      if (variantRef.current === "deeppro4") {
-        void fetchDayScanSimulation(analysisDateRef.current, 0, "deeppro4", {
-          watch: "stop",
-        }).catch(() => undefined);
-      }
     };
   }, [clearTimer, clearWaitTimer]);
 
