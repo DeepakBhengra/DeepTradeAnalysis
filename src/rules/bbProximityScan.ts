@@ -1,6 +1,7 @@
 import { config } from "../config.js";
 import type { BbProximityMatch, BbProximityReport, IndicatorSnapshot } from "../types.js";
 import { formatIstTime, isWithinAnalysisDayDisplay } from "../utils/marketTime.js";
+import type { BbProximityMinutes } from "./bbProximityInterval.js";
 import {
   bbMatchGapPct,
   classifyBbBottomMatch,
@@ -20,6 +21,7 @@ function buildMatch(
   kind: "top" | "bottom",
   matchType: "crossed" | "close",
   isSessionExtreme: boolean,
+  intervalMinutes: BbProximityMinutes,
 ): BbProximityMatch {
   const timeIst = formatIstTime(snapshot.timestamp);
   const isTop = kind === "top";
@@ -35,7 +37,7 @@ function buildMatch(
 
   return {
     timeIst,
-    intervalLabel: `15m candle ${timeIst} IST`,
+    intervalLabel: `${intervalMinutes}m candle ${timeIst} IST`,
     price,
     bbLevel,
     gapPct,
@@ -52,11 +54,19 @@ function buildMatch(
 export function scanBbProximity(
   snapshots: IndicatorSnapshot[],
   dateKey: string,
+  options?: {
+    intervalMinutes?: BbProximityMinutes;
+    /** Drop candles that open after this HH:mm IST clock. */
+    throughTimeIst?: string | null;
+  },
 ): BbProximityReport | null {
+  const intervalMinutes = options?.intervalMinutes ?? 15;
+  const throughTimeIst = options?.throughTimeIst ?? null;
   const daySnapshots = snapshots.filter(
     (snapshot) =>
       isUsableSnapshot(snapshot) &&
-      isWithinAnalysisDayDisplay(snapshot.timestamp, dateKey),
+      isWithinAnalysisDayDisplay(snapshot.timestamp, dateKey) &&
+      (throughTimeIst == null || formatIstTime(snapshot.timestamp) <= throughTimeIst),
   );
 
   if (daySnapshots.length === 0) {
@@ -75,7 +85,13 @@ export function scanBbProximity(
     const topMatchType = classifyBbTopMatch(upper, snapshot.high, snapshot.close);
     if (topMatchType) {
       topMatches.push(
-        buildMatch(snapshot, "top", topMatchType, snapshot.high === sessionHigh),
+        buildMatch(
+          snapshot,
+          "top",
+          topMatchType,
+          snapshot.high === sessionHigh,
+          intervalMinutes,
+        ),
       );
     }
 
@@ -91,6 +107,7 @@ export function scanBbProximity(
           "bottom",
           bottomMatchType,
           snapshot.low === sessionLow,
+          intervalMinutes,
         ),
       );
     }
@@ -98,6 +115,7 @@ export function scanBbProximity(
 
   return {
     dateKey,
+    intervalMinutes,
     thresholdPct,
     topMatches,
     bottomMatches,

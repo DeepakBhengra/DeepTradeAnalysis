@@ -508,6 +508,8 @@ export interface BbProximityMatch {
 
 export interface BbProximityReport {
   dateKey: string;
+  /** Candle size used for this scan. */
+  intervalMinutes: 5 | 10 | 15;
   thresholdPct: number;
   topMatches: BbProximityMatch[];
   bottomMatches: BbProximityMatch[];

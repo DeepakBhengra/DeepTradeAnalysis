@@ -14,6 +14,7 @@ import {
   intervalMinutes,
   kiteHistoricalInterval,
 } from "../utils/chartInterval.js";
+import type { BbProximityKiteInterval } from "../rules/bbProximityInterval.js";
 import { formatUnknownError } from "../utils/formatError.js";
 
 export interface ChartQueryOptions {
@@ -21,6 +22,8 @@ export interface ChartQueryOptions {
   exchange?: string;
   segment?: string;
   interval?: ChartInterval;
+  /** Kite bar size. Set when the candle size is not a chart interval, such as 10m. */
+  historicalInterval?: BbProximityKiteInterval;
   range?: "5d" | "1mo" | "3mo";
   analysisDate?: string;
   fromDate?: string;
@@ -524,8 +527,14 @@ export async function fetchPnbCandles(
   const exchange = resolveExchange(tradingSymbol, options.exchange);
   const segment = resolveSegment(tradingSymbol, options.segment);
   const interval = options.interval ?? config.interval;
+  const kiteInterval = options.historicalInterval ?? kiteHistoricalInterval(interval);
 
-  if (interval !== "15m" && interval !== "5m" && interval !== "1m") {
+  if (
+    options.historicalInterval == null &&
+    interval !== "15m" &&
+    interval !== "5m" &&
+    interval !== "1m"
+  ) {
     throw new Error("Only 1m, 5m, and 15m intervals are supported");
   }
 
@@ -542,7 +551,7 @@ export async function fetchPnbCandles(
       () =>
         kite.getHistoricalData(
           instrumentToken,
-          kiteHistoricalInterval(interval),
+          kiteInterval,
           from,
           to,
           false,

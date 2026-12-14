@@ -156,6 +156,7 @@ export interface BbProximityMatch {
 
 export interface BbProximityReport {
   dateKey: string;
+  intervalMinutes?: 5 | 10 | 15;
   thresholdPct: number;
   topMatches: BbProximityMatch[];
   bottomMatches: BbProximityMatch[];

@@ -1,8 +1,21 @@
+import { useEffect, useState } from "react";
+
+import { fetchBbProximity } from "../api/client";
 import type { BbProximityReport } from "../types/dashboard";
+import {
+  BB_PROXIMITY_MINUTES,
+  parseBbProximityMinutes,
+  readStoredBbProximityMinutes,
+  writeStoredBbProximityMinutes,
+  type BbProximityMinutes,
+} from "../utils/bbProximityInterval";
 
 interface BbProximityCardProps {
   bbProximity: BbProximityReport | null | undefined;
   analysisDate?: string | null;
+  symbol?: string | null;
+  /** Simulation clock. Later candles stay out of a 5m or 10m scan. */
+  throughTimeIst?: string | null;
 }
 
 function formatGap(match: BbProximityReport["topMatches"][number]): string {
@@ -16,16 +29,20 @@ function MatchList({
   title,
   matches,
   priceLabel,
+  minutesLabel,
 }: {
   title: string;
   matches: BbProximityReport["topMatches"];
   priceLabel: "High" | "Low";
+  minutesLabel: string;
 }) {
   if (matches.length === 0) {
     return (
       <div>
         <p className="m-0 text-[10px] uppercase tracking-wide text-kite-muted">{title}</p>
-        <p className="mt-1 mb-0 text-xs text-kite-muted">No matching 15m candles.</p>
+        <p className="mt-1 mb-0 text-xs text-kite-muted">
+          No matching {minutesLabel} candles.
+        </p>
       </div>
     );
   }
@@ -77,49 +94,141 @@ function MatchList({
   );
 }
 
-export function BbProximityCard({ bbProximity, analysisDate }: BbProximityCardProps) {
-  if (!bbProximity) {
-    return (
-      <section className="border border-kite-border bg-kite-surface p-3">
-        <h2 className="m-0 mb-2 text-xs font-medium uppercase tracking-wide text-kite-muted">
-          BB Proximity (15m IST)
-        </h2>
-        <p className="m-0 text-xs text-kite-muted">
-          {analysisDate
-            ? `No usable 15m candles for ${analysisDate} (09:15–15:30 IST).`
-            : "BB proximity scan unavailable."}
-        </p>
-      </section>
-    );
+function symbolForRequest(symbol: string | null | undefined): string | null {
+  if (symbol == null || symbol.trim() === "") {
+    return null;
   }
+  return symbol.replace(/^NSE:/i, "");
+}
 
-  const crossedTop = bbProximity.topMatches.filter((m) => m.matchType === "crossed").length;
-  const crossedBottom = bbProximity.bottomMatches.filter(
-    (m) => m.matchType === "crossed",
-  ).length;
+export function BbProximityCard({
+  bbProximity,
+  analysisDate,
+  symbol,
+  throughTimeIst,
+}: BbProximityCardProps) {
+  const [minutes, setMinutes] = useState<BbProximityMinutes>(readStoredBbProximityMinutes);
+  const [remote, setRemote] = useState<BbProximityReport | null>(null);
+  const [loadingInterval, setLoadingInterval] = useState(false);
+  const [intervalError, setIntervalError] = useState<string | null>(null);
+  const requestSymbol = symbolForRequest(symbol);
+  const minutesLabel = `${minutes}m`;
+
+  useEffect(() => {
+    if (minutes === 15 || requestSymbol == null) {
+      setRemote(null);
+      setIntervalError(null);
+      setLoadingInterval(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingInterval(true);
+    setIntervalError(null);
+    setRemote(null);
+
+    void fetchBbProximity({
+      symbol: requestSymbol,
+      analysisDate,
+      minutes,
+      throughTimeIst,
+    })
+      .then((report) => {
+        if (!cancelled) {
+          setRemote(report);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setRemote(null);
+          setIntervalError(error instanceof Error ? error.message : String(error));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingInterval(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [analysisDate, minutes, requestSymbol, throughTimeIst]);
+
+  const report = minutes === 15 ? bbProximity : remote;
+  const crossedTop = report?.topMatches.filter((match) => match.matchType === "crossed").length ?? 0;
+  const crossedBottom =
+    report?.bottomMatches.filter((match) => match.matchType === "crossed").length ?? 0;
+
+  const onMinutesChange = (value: string) => {
+    const next = parseBbProximityMinutes(value);
+    setMinutes(next);
+    writeStoredBbProximityMinutes(next);
+  };
 
   return (
     <section className="border border-kite-border bg-kite-surface p-3">
-      <h2 className="m-0 mb-2 text-xs font-medium uppercase tracking-wide text-kite-muted">
-        BB Proximity (15m IST)
-      </h2>
-      <p className="mb-3 text-[10px] leading-snug text-kite-muted">
-        {bbProximity.dateKey} · BB(20,2) close (≤ {bbProximity.thresholdPct}%) or crossed by
-        candle high/low · {crossedTop} upper cross(es), {crossedBottom} lower cross(es)
-      </p>
-
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <MatchList
-          title="BB upper close to or crossed by candle high"
-          matches={bbProximity.topMatches}
-          priceLabel="High"
-        />
-        <MatchList
-          title="BB lower close to or crossed by candle low"
-          matches={bbProximity.bottomMatches}
-          priceLabel="Low"
-        />
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="m-0 text-xs font-medium uppercase tracking-wide text-kite-muted">
+          BB Proximity ({minutesLabel} IST)
+        </h2>
+        <label
+          className="flex items-center gap-1 text-[10px] uppercase tracking-wide text-kite-muted"
+          htmlFor="bb-proximity-minutes"
+        >
+          Candle
+          <select
+            id="bb-proximity-minutes"
+            value={minutes}
+            onChange={(event) => onMinutesChange(event.target.value)}
+            className="rounded-sm border border-kite-border bg-kite-bg px-1.5 py-1 text-xs normal-case tracking-normal text-kite-text focus:border-kite-orange focus:outline-none"
+          >
+            {BB_PROXIMITY_MINUTES.map((option) => (
+              <option key={option} value={option}>
+                {option} min
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
+
+      {loadingInterval && (
+        <p className="m-0 text-xs text-kite-muted">Loading {minutesLabel} BB proximity…</p>
+      )}
+      {intervalError && (
+        <p className="m-0 text-xs text-kite-red">{intervalError}</p>
+      )}
+
+      {!loadingInterval && !intervalError && !report && (
+        <p className="m-0 text-xs text-kite-muted">
+          {analysisDate
+            ? `No usable ${minutesLabel} candles for ${analysisDate} (09:15–15:30 IST).`
+            : "BB proximity scan unavailable."}
+        </p>
+      )}
+
+      {!loadingInterval && !intervalError && report && (
+        <>
+          <p className="mb-3 text-[10px] leading-snug text-kite-muted">
+            {report.dateKey} · BB(20,2) close (≤ {report.thresholdPct}%) or crossed by
+            candle high/low · {crossedTop} upper cross(es), {crossedBottom} lower cross(es)
+          </p>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <MatchList
+              title="BB upper close to or crossed by candle high"
+              matches={report.topMatches}
+              priceLabel="High"
+              minutesLabel={minutesLabel}
+            />
+            <MatchList
+              title="BB lower close to or crossed by candle low"
+              matches={report.bottomMatches}
+              priceLabel="Low"
+              minutesLabel={minutesLabel}
+            />
+          </div>
+        </>
+      )}
     </section>
   );
 }
