@@ -70,6 +70,9 @@ export function useLiveOrderBook(symbol: string | null, enabled: boolean) {
       return;
     }
 
+    const hasSnapshot =
+      dataRef.current != null && snapshotBelongsToSymbol(dataRef.current, symbol);
+
     if (isLiveGraphDemoEnabled()) {
       let tick = 0;
       const emit = () => {
@@ -81,42 +84,30 @@ export function useLiveOrderBook(symbol: string | null, enabled: boolean) {
         setError(null);
         setLoading(false);
       };
-      emit();
+      if (!hasSnapshot) {
+        emit();
+      }
       const timer = window.setInterval(emit, ORDER_BOOK_RECORD_POLL_MS);
-      const onVisibility = () => {
-        if (document.visibilityState === "visible") {
-          emit();
-        }
-      };
-      document.addEventListener("visibilitychange", onVisibility);
       return () => {
         requestIdRef.current += 1;
         window.clearInterval(timer);
-        document.removeEventListener("visibilitychange", onVisibility);
       };
     }
 
-    if (!dataRef.current) {
+    if (!hasSnapshot) {
       setLoading(true);
+      void refresh();
     }
-    void refresh();
     const timer = window.setInterval(() => {
       if (pageIsHidden()) {
         return;
       }
       void refresh();
     }, ORDER_BOOK_RECORD_POLL_MS);
-    const onVisibility = () => {
-      if (document.visibilityState === "visible") {
-        void refresh();
-      }
-    };
-    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       requestIdRef.current += 1;
       window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, [symbol, enabled, refresh]);
 

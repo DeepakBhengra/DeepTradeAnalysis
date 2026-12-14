@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { DashboardContent } from "../components/DashboardContent";
+import { useApplyRefreshTrigger } from "../hooks/useApplyRefreshTrigger";
 import { useDashboardData } from "../hooks/useDashboardData";
 import { todayIstDateKey } from "../utils/istTime";
 
@@ -20,11 +21,9 @@ export function DashboardWidget({
   const [analysisDate, setAnalysisDate] = useState<string | null>(todayIstDateKey);
   const { data, loading, error, refresh } = useDashboardData(dashboardId, analysisDate);
 
-  useEffect(() => {
-    if (refreshTrigger > 0 && isActive) {
-      void refresh();
-    }
-  }, [refreshTrigger, isActive, refresh]);
+  useApplyRefreshTrigger(refreshTrigger, isActive, () => {
+    void refresh();
+  });
 
   return (
     <div hidden={!isActive}>

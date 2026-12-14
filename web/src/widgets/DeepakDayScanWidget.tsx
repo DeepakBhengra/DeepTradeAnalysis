@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { useApplyRefreshTrigger } from "../hooks/useApplyRefreshTrigger";
 import { DayScanProgressBanner } from "../components/DayScanProgressBanner";
 import { DayScanRunControls } from "../components/DayScanRunControls";
 import { DeepakRulesPanel } from "../components/DeepakRulesPanel";
@@ -239,11 +240,11 @@ export function DeepakDayScanWidget({
     void run(date);
   };
 
-  useEffect(() => {
-    if (refreshTrigger > 0 && isActive && hasRunRef.current) {
+  useApplyRefreshTrigger(refreshTrigger, isActive, () => {
+    if (hasRunRef.current) {
       void run(date);
     }
-  }, [refreshTrigger, isActive, run, date]);
+  });
 
   useDayScanLiveRefresh({
     date,

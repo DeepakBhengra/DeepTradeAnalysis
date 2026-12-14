@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { useApplyRefreshTrigger } from "../hooks/useApplyRefreshTrigger";
 import { fetchDashboard } from "../api/client";
 import { DayScanProgressBanner } from "../components/DayScanProgressBanner";
 import { DayScanRunControls } from "../components/DayScanRunControls";
@@ -169,11 +170,11 @@ export function DayScanPostMortemWidget({
     void run(date);
   };
 
-  useEffect(() => {
-    if (refreshTrigger > 0 && isActive && hasRunRef.current) {
+  useApplyRefreshTrigger(refreshTrigger, isActive, () => {
+    if (hasRunRef.current) {
       void run(date);
     }
-  }, [refreshTrigger, isActive, run, date]);
+  });
 
   // Auto-select first signal symbol after a successful scan.
   useEffect(() => {

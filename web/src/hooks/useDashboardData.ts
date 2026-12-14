@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchDashboard } from "../api/client";
 import type { DashboardPayload } from "../types/dashboard";
+import {
+  readDashboardView,
+  writeDashboardView,
+} from "../utils/dashboardViewCache";
 
 const POLL_INTERVAL_MS = 60_000;
 
@@ -32,10 +36,14 @@ export function useDashboardData(
   symbol: string,
   analysisDate: string | null,
 ) {
-  const [data, setData] = useState<DashboardPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+  const restored = readDashboardView(symbol, analysisDate);
+  const [data, setData] = useState<DashboardPayload | null>(restored);
+  const [loading, setLoading] = useState(restored == null);
   const [error, setError] = useState<string | null>(null);
   const requestIdRef = useRef(0);
+  const controlsRef = useRef<{ symbol: string; analysisDate: string | null } | null>(
+    null,
+  );
 
   const refresh = useCallback(async () => {
     const requestId = ++requestIdRef.current;
@@ -55,6 +63,7 @@ export function useDashboardData(
 
       setData(payload);
       setError(null);
+      writeDashboardView(symbol, analysisDate, payload);
     } catch (err) {
       if (requestId !== requestIdRef.current) {
         return;
@@ -62,7 +71,9 @@ export function useDashboardData(
 
       const message = err instanceof Error ? err.message : String(err);
       setError(message);
-      setData(null);
+      setData((current) =>
+        current && payloadMatchesDate(current, analysisDate) ? current : null,
+      );
     } finally {
       if (requestId === requestIdRef.current) {
         setLoading(false);
@@ -71,10 +82,31 @@ export function useDashboardData(
   }, [symbol, analysisDate]);
 
   useEffect(() => {
-    setLoading(true);
-    setData(null);
-    setError(null);
-    void refresh();
+    const next = { symbol, analysisDate };
+    const previous = controlsRef.current;
+    const sameRequest =
+      previous != null &&
+      previous.symbol === next.symbol &&
+      previous.analysisDate === next.analysisDate;
+    controlsRef.current = next;
+
+    const saved = readDashboardView(symbol, analysisDate);
+    const skipFetch = sameRequest || (previous == null && saved != null);
+
+    if (!sameRequest && previous == null && saved) {
+      setData(saved);
+      setLoading(false);
+      setError(null);
+    } else if (!skipFetch) {
+      if (saved) {
+        setData(saved);
+      } else {
+        setData(null);
+      }
+      setLoading(true);
+      setError(null);
+      void refresh();
+    }
 
     if (analysisDate) {
       return;
@@ -87,7 +119,7 @@ export function useDashboardData(
     return () => {
       clearInterval(timer);
     };
-  }, [refresh, analysisDate]);
+  }, [refresh, analysisDate, symbol]);
 
   return {
     data,
