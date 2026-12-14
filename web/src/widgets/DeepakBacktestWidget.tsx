@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
+import { useApplyRefreshTrigger } from "../hooks/useApplyRefreshTrigger";
 import { BacktestResultsTable } from "../components/BacktestResultsTable";
 import { DateRangePicker } from "../components/DateRangePicker";
 import { DeepakRulesPanel } from "../components/DeepakRulesPanel";
@@ -45,11 +46,11 @@ export function DeepakBacktestWidget({
     void run(activeSymbol, fromDate, toDate);
   };
 
-  useEffect(() => {
-    if (refreshTrigger > 0 && isActive && hasRunRef.current) {
+  useApplyRefreshTrigger(refreshTrigger, isActive, () => {
+    if (hasRunRef.current) {
       void run(activeSymbol, fromDate, toDate);
     }
-  }, [refreshTrigger, isActive, run, activeSymbol, fromDate, toDate]);
+  });
 
   return (
     <div hidden={!isActive}>

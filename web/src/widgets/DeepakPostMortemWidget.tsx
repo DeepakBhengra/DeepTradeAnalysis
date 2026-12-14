@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { useApplyRefreshTrigger } from "../hooks/useApplyRefreshTrigger";
 import {
   fetchCachedPostMortemReport,
   fetchCachedPostMortemSignalDays,
@@ -334,11 +335,11 @@ export function DeepakPostMortemWidget({
     [activeSymbol, fromDate, toDate, variant],
   );
 
-  useEffect(() => {
-    if (refreshTrigger > 0 && isActive && hasScannedRef.current) {
+  useApplyRefreshTrigger(refreshTrigger, isActive, () => {
+    if (hasScannedRef.current) {
       void runRangeScan(true);
     }
-  }, [refreshTrigger, isActive, runRangeScan]);
+  });
 
   useEffect(() => {
     if (!selectedDate) {
