@@ -72,7 +72,9 @@ import {
   resolveDashboardSymbol,
 } from "../config.js";
 import { formatUnknownError } from "../utils/formatError.js";
+import { buildBbProximityReport } from "./buildBbProximityPayload.js";
 import { buildLiveOrderBook } from "./buildLiveOrderBook.js";
+import { parseBbProximityMinutes } from "../rules/bbProximityInterval.js";
 import { isValidAnalysisDate } from "../utils/marketTime.js";
 import {
   clearKiteReturnToCookie,
@@ -795,6 +797,54 @@ app.get("/api/dashboard", async (req, res) => {
 
     const payload = await cache.get(dashboardSymbol, dateParam);
     res.json(payload);
+  } catch (error) {
+    const message = formatUnknownError(error);
+    res.status(httpStatusForKiteFailure(error, "data")).json({ error: message });
+  }
+});
+
+app.get("/api/bb-proximity", async (req, res) => {
+  try {
+    const dateParam = typeof req.query.date === "string" ? req.query.date : undefined;
+    const symbolParam =
+      typeof req.query.symbol === "string" ? req.query.symbol : undefined;
+    const intervalParam =
+      typeof req.query.interval === "string" ? req.query.interval : undefined;
+    const throughParam =
+      typeof req.query.through === "string" ? req.query.through : undefined;
+
+    if (dateParam && !isValidAnalysisDate(dateParam)) {
+      res.status(400).json({ error: "Invalid date format. Use YYYY-MM-DD." });
+      return;
+    }
+
+    const minutes = intervalParam == null ? 15 : parseBbProximityMinutes(intervalParam);
+    if (minutes == null) {
+      res.status(400).json({ error: "Interval must be 5, 10, or 15 minutes." });
+      return;
+    }
+
+    if (throughParam != null && !/^\d{2}:\d{2}$/.test(throughParam)) {
+      res.status(400).json({ error: "through must be HH:mm IST." });
+      return;
+    }
+
+    let dashboardSymbol;
+    try {
+      dashboardSymbol = resolveDashboardSymbol(symbolParam ?? defaultDashboardSymbolId);
+    } catch (error) {
+      const message = formatUnknownError(error);
+      res.status(400).json({ error: message });
+      return;
+    }
+
+    const bbProximity = await buildBbProximityReport({
+      dashboardSymbol,
+      analysisDate: dateParam,
+      minutes,
+      throughTimeIst: throughParam,
+    });
+    res.json({ bbProximity });
   } catch (error) {
     const message = formatUnknownError(error);
     res.status(httpStatusForKiteFailure(error, "data")).json({ error: message });

@@ -49,6 +49,8 @@ describe("scanBbProximity", () => {
       "11:15",
       "14:00",
     ]);
+    expect(report?.intervalMinutes).toBe(15);
+    expect(report?.topMatches[0].intervalLabel).toBe("15m candle 09:15 IST");
     expect(report?.topMatches[0].matchType).toBe("crossed");
     expect(report?.bottomMatches.find((match) => match.timeIst === "11:15")?.price).toBeCloseTo(
       108.85,
@@ -111,6 +113,23 @@ describe("scanBbProximity", () => {
     expect(reasons.some((reason) => reason.includes("close to candle high"))).toBe(true);
     expect(reasons.some((reason) => reason.includes("crossed"))).toBe(true);
     expect(reasons.every((reason) => reason.includes("candle ·"))).toBe(true);
+  });
+
+  it("labels a 5-minute scan and hides candles after the clock", () => {
+    const snapshots = [
+      snapshot(9, 15, 109, 109.05, 108.95, 109.05, 108.95),
+      snapshot(10, 5, 109.02, 109.04, 108.9, 109.04, 108.91),
+      snapshot(10, 10, 109.5, 109.8, 109.2, 110, 109),
+    ];
+
+    const report = scanBbProximity(snapshots, "2026-06-18", {
+      intervalMinutes: 5,
+      throughTimeIst: "10:05",
+    });
+
+    expect(report?.intervalMinutes).toBe(5);
+    expect(report?.topMatches.map((match) => match.timeIst)).toEqual(["09:15", "10:05"]);
+    expect(report?.topMatches[0].intervalLabel).toBe("5m candle 09:15 IST");
   });
 
   it("includes candle color and explicit BB fields on each match", () => {

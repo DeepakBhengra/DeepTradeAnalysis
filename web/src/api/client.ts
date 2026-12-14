@@ -1,4 +1,4 @@
-import type { Decision, DashboardPayload } from "../types/dashboard";
+import type { BbProximityReport, Decision, DashboardPayload } from "../types/dashboard";
 import type { OrderBookSnapshot } from "../types/orderBook";
 
 export type { Decision, DashboardPayload };
@@ -105,6 +105,35 @@ export async function fetchLiveOrderBook(
     );
   }
   return response.json() as Promise<OrderBookSnapshot>;
+}
+
+export async function fetchBbProximity(input: {
+  symbol: string;
+  analysisDate?: string | null;
+  minutes: 5 | 10 | 15;
+  throughTimeIst?: string | null;
+}): Promise<BbProximityReport | null> {
+  const params = new URLSearchParams({
+    symbol: input.symbol,
+    interval: String(input.minutes),
+  });
+  if (input.analysisDate != null && input.analysisDate.length > 0) {
+    params.set("date", input.analysisDate);
+  }
+  if (input.throughTimeIst != null && input.throughTimeIst.length > 0) {
+    params.set("through", input.throughTimeIst);
+  }
+
+  const response = await fetch(`/api/bb-proximity?${params.toString()}`);
+  if (!response.ok) {
+    throw new Error(
+      await errorMessageFromResponse(response, "BB proximity request failed"),
+    );
+  }
+  const body = (await response.json()) as {
+    bbProximity: BbProximityReport | null;
+  };
+  return body.bbProximity;
 }
 
 export async function fetchDashboard(

@@ -169,7 +169,14 @@ export function DashboardContent({
               mode={effectiveMode}
             />
 
-            <BbProximityCard bbProximity={data.bbProximity} analysisDate={analysisDate} />
+            <BbProximityCard
+              bbProximity={data.bbProximity}
+              analysisDate={analysisDate}
+              symbol={liveQuoteSymbol ?? data.symbol}
+              throughTimeIst={
+                data.mode === "simulation" ? data.simulation?.simulatedTimeIst : null
+              }
+            />
 
             <div className="border border-kite-border bg-kite-surface p-2">
               <div className="mb-1 flex flex-wrap gap-2 text-[10px] uppercase tracking-wide text-kite-muted">
