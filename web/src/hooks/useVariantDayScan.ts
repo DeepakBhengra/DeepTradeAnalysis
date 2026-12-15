@@ -10,6 +10,7 @@ import {
   fetchDeeppro2DayScan,
   fetchDeeppro3DayScan,
   fetchDeeppro4DayScan,
+  fetchDeeppro5DayScan,
   fetchFavourableSymbolDayScan,
   fetchRulePnbDayScan,
   fetchRuleSunpharmaDayScan,
@@ -35,6 +36,7 @@ export type DayScanRuleVariant =
   | "deeppro2"
   | "deeppro3"
   | "deeppro4"
+  | "deeppro5"
   | "rulePnb"
   | "ruleSunpharma"
   | "ruleLtm"
@@ -58,6 +60,7 @@ export const DAY_SCAN_RULE_VARIANT_OPTIONS: ReadonlyArray<{
   { value: "deeppro2", label: "Deeppro2" },
   { value: "deeppro3", label: "Deeppro3" },
   { value: "deeppro4", label: "Deeppro4" },
+  { value: "deeppro5", label: "Deeppro5" },
   { value: "rulePnb", label: "RulePNB" },
   { value: "ruleSunpharma", label: "RuleSUNPHARMA" },
   { value: "ruleLtm", label: FAVOURABLE_RULE_LABEL.ruleLtm },
@@ -77,6 +80,7 @@ export const DAY_SCAN_RULE_VARIANT_LABEL: Record<DayScanRuleVariant, string> = {
   deeppro2: "Deeppro2",
   deeppro3: "Deeppro3",
   deeppro4: "Deeppro4",
+  deeppro5: "Deeppro5",
   rulePnb: "RulePNB",
   ruleSunpharma: "RuleSUNPHARMA",
   ruleLtm: FAVOURABLE_RULE_LABEL.ruleLtm,
@@ -99,6 +103,7 @@ export function isDayScanRuleVariant(
     value === "deeppro2" ||
     value === "deeppro3" ||
     value === "deeppro4" ||
+    value === "deeppro5" ||
     value === "rulePnb" ||
     value === "ruleSunpharma" ||
     isFavourableSymbolRuleVariant(value)
@@ -128,6 +133,8 @@ function fetchByVariant(
       return fetchDeeppro3DayScan(date, signal, lookbackMinutes);
     case "deeppro4":
       return fetchDeeppro4DayScan(date, signal);
+    case "deeppro5":
+      return fetchDeeppro5DayScan(date, signal);
     case "rulePnb":
       return fetchRulePnbDayScan(date, signal);
     case "ruleSunpharma":

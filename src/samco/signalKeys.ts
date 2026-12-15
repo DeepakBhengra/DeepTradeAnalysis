@@ -6,7 +6,8 @@ export type SamcoStrategy =
   | "deeppro"
   | "deeppro1"
   | "deeppro2"
-  | "deeppro4";
+  | "deeppro4"
+  | "deeppro5";
 
 export function buildSignalKey(params: {
   strategy: SamcoStrategy;

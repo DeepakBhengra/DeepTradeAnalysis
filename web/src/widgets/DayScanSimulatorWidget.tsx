@@ -17,6 +17,7 @@ import {
 } from "../utils/istTime";
 import { Deeppro1ProfitPctSelect } from "../components/Deeppro1ProfitPctSelect";
 import { Deeppro3LookbackSelect } from "../components/Deeppro3LookbackSelect";
+import { DEEPPRO5_MINUTES, type Deeppro5Minutes } from "../utils/deeppro5Minutes";
 
 /** Auto-refresh interval for Day Scan Simulator when date is IST today (15m variants). */
 export const DAY_SCAN_SIMULATOR_LIVE_REFRESH_MS = 15 * 60 * 1000;
@@ -30,6 +31,7 @@ function descriptionForVariant(
   variant: DayScanSimulationVariant,
   profitPct: number,
   deeppro3Lookback: number,
+  deeppro5Minutes: number,
 ): string {
   const barMinutes = barMinutesForSimulationVariant(variant);
   const liveNote = ` If the selected date is today, Start opens the latest candle before the current time, then waits for each next ${barMinutes}m candle until ${DAY_SCAN_LIVE_REFRESH_UNTIL_IST} IST.`;
@@ -56,6 +58,10 @@ function descriptionForVariant(
   }
   if (variant === "deeppro4") {
     return `Deeppro4 watches the live highest-bid and highest-offer book for 5 minutes across ${universe}. BUY when the stock touches more highest-offer points than highest-bid points, or when price is climbing, touches the highest offer, and the highest bid price and quantity are close to that offer (price within 0.20%, quantity within 25%). SELL is the opposite. If the two reads disagree, there is no order. Press Start at any time on today's date. Signals appear in Day Order Simulator and Samco as soon as the 5 minutes finish, and the shared profit % and stop-loss % close them. A past date has no stored order book, so it does not invent trades.`;
+  }
+  if (variant === "deeppro5") {
+    const span = deeppro5Minutes * 3;
+    return `Deeppro5 watches the live highest bid and highest offer from the moment Start is pressed, for three ${deeppro5Minutes}-minute candles (${span} minutes when Start lands on a candle open). BUY when most highest-bid touches stepped up and three green candles in a row each crossed the upper band or closed within 0.30% of it. SELL when most highest-offer touches stepped down and three red candles in a row each crossed the lower band or closed within 0.30% of it. If both sides qualify, there is no order. Signals go to Day Order Simulator and Samco, and the shared profit % and stop-loss % close them. A past date does not invent trades.`;
   }
   if (variant === "deeppro3") {
     const windowLabel = deeppro3Lookback === 1 ? "1 minute" : `${deeppro3Lookback} minutes`;
@@ -102,6 +108,8 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
     reloadLatest,
     deeppro3Lookback,
     setDeeppro3Lookback,
+    deeppro5Minutes,
+    setDeeppro5Minutes,
   } = useDayScanSimulationContext();
 
   const hasStarted = useMemo(
@@ -117,7 +125,7 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
 
   useDayScanLiveRefresh({
     date: analysisDate,
-    hasStarted: hasStarted && ruleVariant !== "deeppro4",
+    hasStarted: hasStarted && ruleVariant !== "deeppro4" && ruleVariant !== "deeppro5",
     loading,
     isActive,
     run: () => {
@@ -219,6 +227,29 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
                 onChange={setDeeppro3Lookback}
               />
             )}
+            {ruleVariant === "deeppro5" && (
+              <label
+                className="flex flex-col gap-1 text-xs text-kite-muted"
+                htmlFor="dayscan-sim-deeppro5-minutes"
+              >
+                Candle
+                <select
+                  id="dayscan-sim-deeppro5-minutes"
+                  value={deeppro5Minutes}
+                  disabled={busy}
+                  onChange={(event) =>
+                    setDeeppro5Minutes(Number(event.target.value) as Deeppro5Minutes)
+                  }
+                  className="rounded-sm border border-kite-border bg-kite-bg px-2 py-1.5 text-xs text-kite-text focus:border-kite-orange focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {DEEPPRO5_MINUTES.map((minutes) => (
+                    <option key={minutes} value={minutes}>
+                      {minutes} min
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label
               className="flex flex-col gap-1 text-xs text-kite-muted"
               htmlFor="dayscan-sim-stop-loss"
@@ -264,19 +295,29 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
             <SimulationControls
               status={status}
               sessionIndex={sessionIndex}
-              sessionCandleCount={ruleVariant === "deeppro4" ? 0 : sessionCandleCount}
+              sessionCandleCount={
+                ruleVariant === "deeppro4" || ruleVariant === "deeppro5" ? 0 : sessionCandleCount
+              }
               simulatedTimeIst={simulatedTimeIst}
               loading={loading}
               startAtLatest={
-                ruleVariant === "deeppro4" ? false : shouldLiveRefreshDayScan(analysisDate)
+                ruleVariant === "deeppro4" || ruleVariant === "deeppro5"
+                  ? false
+                  : shouldLiveRefreshDayScan(analysisDate)
               }
               idleHint={
                 ruleVariant === "deeppro4"
                   ? "Deeppro4 · press Start to watch the sector list for 5 minutes"
-                  : undefined
+                  : ruleVariant === "deeppro5"
+                    ? `Deeppro5 · press Start to watch three ${deeppro5Minutes}m candles`
+                    : undefined
               }
               progressLabel={
-                ruleVariant === "deeppro4" ? data?.deeppro4?.note : undefined
+                ruleVariant === "deeppro4"
+                  ? data?.deeppro4?.note
+                  : ruleVariant === "deeppro5"
+                    ? data?.deeppro5?.note
+                    : undefined
               }
               onStart={start}
               onPause={pause}
@@ -284,7 +325,7 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
             />
           </div>
           <p className="m-0 mt-2 text-xs text-kite-muted">
-            {descriptionForVariant(ruleVariant, profitPct, deeppro3Lookback)}
+            {descriptionForVariant(ruleVariant, profitPct, deeppro3Lookback, deeppro5Minutes)}
           </p>
           <p className="m-0 mt-1 text-[11px] text-kite-muted">
             Only entries with price in ₹{entryPriceMin}–₹{entryPriceMax} are shown.
@@ -310,7 +351,9 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
           <section className="border border-kite-border bg-kite-surface p-3 text-xs text-kite-muted">
             {ruleVariant === "deeppro4"
               ? `Starting the 5-minute Deeppro4 watch for ${analysisDate}…`
-              : `Loading watchlist candles for ${analysisDate}… (${SECTOR_WATCHLIST_SIZE} symbols)`}
+              : ruleVariant === "deeppro5"
+                ? `Starting the Deeppro5 ${deeppro5Minutes}m watch for ${analysisDate}…`
+                : `Loading watchlist candles for ${analysisDate}… (${SECTOR_WATCHLIST_SIZE} symbols)`}
           </section>
         )}
 
@@ -357,6 +400,13 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
         <DayScanEntrySignalsTable
           entries={data?.entries ?? []}
           simulatedTimeIst={simulatedTimeIst}
+          emptyNote={
+            ruleVariant === "deeppro5"
+              ? ` Press Start to watch three ${deeppro5Minutes}m candles from now. A past date does not invent trades.`
+              : ruleVariant === "deeppro4"
+                ? " Press Start to watch the sector list for 5 minutes from now. A past date does not invent trades."
+                : undefined
+          }
         />
         <DayScanExitSignalsTable
           exits={data?.exits ?? []}

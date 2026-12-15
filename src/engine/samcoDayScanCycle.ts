@@ -103,6 +103,7 @@ function evaluateStrategy(
       return result ? adaptSignals(result.signals) : null;
     }
     case "deeppro4":
+    case "deeppro5":
       return null;
   }
 }

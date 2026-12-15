@@ -1,6 +1,11 @@
 import type { DayScanSimulationPayload } from "../types/backtest";
 import type { DayScanSimulationVariant } from "./dayScanSimulationVariant";
 import type { Deeppro3LookbackMinutes } from "./deeppro3Lookback";
+import {
+  DEEPPRO5_DEFAULT_MINUTES,
+  parseDeeppro5Minutes,
+  type Deeppro5Minutes,
+} from "./deeppro5Minutes";
 import { readLocalStorage, writeLocalStorage } from "./safeStorage";
 
 /** Survives a reload and a new browser tab. Settings already live in localStorage; the run did not. */
@@ -16,6 +21,7 @@ export interface DayScanSimulationSession {
   analysisDate: string;
   variant: DayScanSimulationVariant;
   lookbackMinutes: Deeppro3LookbackMinutes;
+  deeppro5Minutes?: Deeppro5Minutes;
   status: PersistedSimulationStatus;
   data: DayScanSimulationPayload;
   sessionIndex: number;
@@ -47,6 +53,7 @@ export function readDayScanSimulationSession(input: {
   analysisDate: string;
   variant: string;
   lookbackMinutes: number;
+  deeppro5Minutes?: number;
   nowMs?: number;
 }): DayScanSimulationSession | null {
   const raw = readLocalStorage(DAY_SCAN_SIMULATION_SESSION_KEY);
@@ -64,6 +71,13 @@ export function readDayScanSimulationSession(input: {
     if (parsed.lookbackMinutes !== input.lookbackMinutes) {
       return null;
     }
+    if (
+      input.variant === "deeppro5" &&
+      (parsed.deeppro5Minutes ?? DEEPPRO5_DEFAULT_MINUTES) !==
+        (input.deeppro5Minutes ?? DEEPPRO5_DEFAULT_MINUTES)
+    ) {
+      return null;
+    }
     if (!isStatus(parsed.status) || !isPayload(parsed.data)) {
       return null;
     }
@@ -78,6 +92,7 @@ export function readDayScanSimulationSession(input: {
       analysisDate: parsed.analysisDate,
       variant: parsed.variant as DayScanSimulationVariant,
       lookbackMinutes: parsed.lookbackMinutes as Deeppro3LookbackMinutes,
+      deeppro5Minutes: parseDeeppro5Minutes(parsed.deeppro5Minutes),
       status: parsed.status,
       data: parsed.data,
       sessionIndex:

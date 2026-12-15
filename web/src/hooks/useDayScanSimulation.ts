@@ -8,6 +8,10 @@ import {
   type Deeppro3LookbackMinutes,
 } from "../utils/deeppro3Lookback";
 import {
+  DEEPPRO5_DEFAULT_MINUTES,
+  type Deeppro5Minutes,
+} from "../utils/deeppro5Minutes";
+import {
   clearDayScanSimulationSession,
   readDayScanSimulationSession,
   writeDayScanSimulationSession,
@@ -48,23 +52,34 @@ interface FetchOptions {
   refresh?: boolean;
   /** When false, return the payload without moving the visible candle. */
   commit?: boolean;
-  /** Deeppro4 live order-book watch. */
+  /** Deeppro4 or Deeppro5 live order-book watch. */
   watch?: "start" | "stop";
+  minutes?: number;
 }
 
 export const DEEPPRO4_POLL_MS = 3_000;
+
+function isLiveBookVariant(variant: DayScanSimulationVariant): boolean {
+  return variant === "deeppro4" || variant === "deeppro5";
+}
+
+function liveBookPhase(payload: DayScanSimulationPayload | null): string | undefined {
+  return payload?.deeppro4?.phase ?? payload?.deeppro5?.phase;
+}
 
 export function useDayScanSimulation(
   analysisDate: string,
   variant: DayScanSimulationVariant = "all",
   now: () => Date = () => new Date(),
   lookbackMinutes: Deeppro3LookbackMinutes = DEEPPRO3_DEFAULT_LOOKBACK,
+  deeppro5Minutes: Deeppro5Minutes = DEEPPRO5_DEFAULT_MINUTES,
 ): UseDayScanSimulationResult {
   const restoredRef = useRef(
     readDayScanSimulationSession({
       analysisDate,
       variant,
       lookbackMinutes,
+      deeppro5Minutes,
     }),
   );
   const restored = restoredRef.current;
@@ -94,6 +109,8 @@ export function useDayScanSimulation(
   const nowRef = useRef(now);
   const variantRef = useRef(variant);
   variantRef.current = variant;
+  const deeppro5MinutesRef = useRef(deeppro5Minutes);
+  deeppro5MinutesRef.current = deeppro5Minutes;
 
   useEffect(() => {
     analysisDateRef.current = analysisDate;
@@ -131,7 +148,9 @@ export function useDayScanSimulation(
           variant,
           variant === "deeppro3"
             ? { ...options, lookbackMinutes }
-            : options,
+            : variant === "deeppro5"
+              ? { ...options, minutes: deeppro5Minutes }
+              : options,
         );
 
         if (requestId !== requestIdRef.current) {
@@ -145,7 +164,8 @@ export function useDayScanSimulation(
           dataRef.current != null &&
           dataRef.current.entries.length > 0 &&
           payload.entries.length === 0 &&
-          payload.deeppro4?.phase === "idle";
+          liveBookPhase(payload) === "idle" &&
+          (payload.deeppro4 != null || payload.deeppro5 != null);
         if (keepExisting) {
           return dataRef.current;
         }
@@ -174,7 +194,7 @@ export function useDayScanSimulation(
         return null;
       }
     },
-    [analysisDate, lookbackMinutes, variant],
+    [analysisDate, deeppro5Minutes, lookbackMinutes, variant],
   );
 
   const shouldKeepWaitingForLiveCandles = useCallback((): boolean => {
@@ -343,7 +363,7 @@ export function useDayScanSimulation(
         return;
       }
 
-      if (variantRef.current === "deeppro4") {
+      if (isLiveBookVariant(variantRef.current)) {
         if (statusRef.current === "paused") {
           setStatus("playing");
           statusRef.current = "playing";
@@ -367,7 +387,7 @@ export function useDayScanSimulation(
           }
           return;
         }
-        if (payload.deeppro4?.phase === "historical") {
+        if (liveBookPhase(payload) === "historical") {
           setStatus("complete");
           statusRef.current = "complete";
           return;
@@ -498,7 +518,14 @@ export function useDayScanSimulation(
       setLoading(true);
       const payload = await fetchAtIndex(
         0,
-        variantRef.current === "deeppro4" ? { watch: "stop" } : undefined,
+        isLiveBookVariant(variantRef.current)
+          ? {
+              watch: "stop",
+              ...(variantRef.current === "deeppro5"
+                ? { minutes: deeppro5MinutesRef.current }
+                : {}),
+            }
+          : undefined,
       );
       if (requestId !== requestIdRef.current) {
         return;
@@ -519,7 +546,7 @@ export function useDayScanSimulation(
    * Force-refreshes candles so the session can grow mid-day.
    */
   const reloadLatest = useCallback(() => {
-    if (variantRef.current === "deeppro4") {
+    if (isLiveBookVariant(variantRef.current)) {
       return;
     }
     void (async () => {
@@ -583,7 +610,7 @@ export function useDayScanSimulation(
     startTimer,
   ]);
 
-  const controlsRef = useRef({ analysisDate, variant, lookbackMinutes });
+  const controlsRef = useRef({ analysisDate, variant, lookbackMinutes, deeppro5Minutes });
   const skipPersistRef = useRef(false);
 
   useEffect(() => {
@@ -591,19 +618,21 @@ export function useDayScanSimulation(
     const changed =
       previous.analysisDate !== analysisDate ||
       previous.variant !== variant ||
-      previous.lookbackMinutes !== lookbackMinutes;
-    controlsRef.current = { analysisDate, variant, lookbackMinutes };
+      previous.lookbackMinutes !== lookbackMinutes ||
+      previous.deeppro5Minutes !== deeppro5Minutes;
+    controlsRef.current = { analysisDate, variant, lookbackMinutes, deeppro5Minutes };
     if (!changed) {
       return;
     }
     skipPersistRef.current = true;
-    if (previous.variant === "deeppro4") {
-      void fetchDayScanSimulation(previous.analysisDate, 0, "deeppro4", {
+    if (previous.variant === "deeppro4" || previous.variant === "deeppro5") {
+      void fetchDayScanSimulation(previous.analysisDate, 0, previous.variant, {
         watch: "stop",
+        ...(previous.variant === "deeppro5" ? { minutes: previous.deeppro5Minutes } : {}),
       }).catch(() => undefined);
     }
     reset();
-  }, [analysisDate, lookbackMinutes, variant, reset]);
+  }, [analysisDate, deeppro5Minutes, lookbackMinutes, variant, reset]);
 
   useEffect(() => {
     if (skipPersistRef.current) {
@@ -614,13 +643,19 @@ export function useDayScanSimulation(
       return;
     }
     const statusToSave = status === "idle" ? "idle" : status;
-    if (statusToSave === "idle" && data.entries.length === 0 && !data.deeppro4) {
+    if (
+      statusToSave === "idle" &&
+      data.entries.length === 0 &&
+      !data.deeppro4 &&
+      !data.deeppro5
+    ) {
       return;
     }
     writeDayScanSimulationSession({
       analysisDate,
       variant,
       lookbackMinutes,
+      deeppro5Minutes,
       status: statusToSave,
       data,
       sessionIndex,
@@ -631,6 +666,7 @@ export function useDayScanSimulation(
   }, [
     analysisDate,
     data,
+    deeppro5Minutes,
     lookbackMinutes,
     sessionCandleCount,
     sessionIndex,
@@ -651,7 +687,7 @@ export function useDayScanSimulation(
         return;
       }
       if (saved.status === "playing") {
-        if (variantRef.current === "deeppro4") {
+        if (isLiveBookVariant(variantRef.current)) {
           startDeeppro4Poll();
         } else {
           startTimer();

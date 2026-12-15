@@ -20,6 +20,7 @@ export type DayScanSimulationRuleVariant =
   | "deeppro2"
   | "deeppro3"
   | "deeppro4"
+  | "deeppro5"
   | "rulePnb"
   | "ruleSunpharma"
   | "ruleLtm"
@@ -44,6 +45,7 @@ const RULE_VARIANTS = new Set<string>([
   "deeppro2",
   "deeppro3",
   "deeppro4",
+  "deeppro5",
   "rulePnb",
   "ruleSunpharma",
   "ruleLtm",
@@ -96,6 +98,8 @@ export function dayScanStrategyForVariant(
       return "deeppro3";
     case "deeppro4":
       return "deeppro4";
+    case "deeppro5":
+      return "deeppro5";
     case "rulePnb":
       return "rulePnb";
     case "ruleSunpharma":

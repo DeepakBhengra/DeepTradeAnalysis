@@ -8,11 +8,13 @@ import {
 interface DayScanEntrySignalsTableProps {
   entries: DayScanSimulationSignal[];
   simulatedTimeIst: string | null;
+  emptyNote?: string;
 }
 
 export function DayScanEntrySignalsTable({
   entries,
   simulatedTimeIst,
+  emptyNote,
 }: DayScanEntrySignalsTableProps) {
   return (
     <section className="border border-kite-border bg-kite-surface p-3">
@@ -25,7 +27,8 @@ export function DayScanEntrySignalsTable({
           No entry signals yet.
           {simulatedTimeIst
             ? ` None through ${simulatedTimeIst} IST.`
-            : " On today's date, Start opens the latest candle before now. Earlier dates replay from 09:15 IST."}
+            : emptyNote ??
+              " On today's date, Start opens the latest candle before now. Earlier dates replay from 09:15 IST."}
         </p>
       ) : (
         <div className="overflow-x-auto">

@@ -51,6 +51,7 @@ import {
 } from "./dayScanSimulationCache.js";
 import type { ChartInterval } from "../utils/chartInterval.js";
 import { readDeeppro4Simulation } from "./deeppro4Watch.js";
+import { readDeeppro5Simulation } from "./deeppro5Watch.js";
 import {
   chartIntervalForSimulationVariant,
   simulationCacheVariant,
@@ -216,6 +217,7 @@ function evaluateRuleVariant(
         lookbackMinutes,
       });
     case "deeppro4":
+    case "deeppro5":
       return { signals: [] };
     case "rulePnb":
       return isRulePnbSymbol(tradingSymbol)
@@ -477,6 +479,8 @@ export async function buildDayScanSimulationPayload(input: {
   lookbackMinutes?: number | string;
   /** Deeppro4 live watch: start, stop, or read the in-memory book. */
   watch?: string | null;
+  /** Deeppro5 candle size: 5, 10, or 15 minutes. */
+  minutes?: number | string | null;
 }): Promise<DayScanSimulationPayload> {
   const dateError = validateDayScanDate(input.date);
   if (dateError) {
@@ -492,6 +496,15 @@ export async function buildDayScanSimulationPayload(input: {
     const action =
       input.watch === "stop" ? "stop" : input.watch === "start" || input.refresh ? "start" : "read";
     return readDeeppro4Simulation({ date: input.date, action });
+  }
+  if (variant === "deeppro5") {
+    const action =
+      input.watch === "stop" ? "stop" : input.watch === "start" || input.refresh ? "start" : "read";
+    return readDeeppro5Simulation({
+      date: input.date,
+      action,
+      minutes: input.minutes,
+    });
   }
   const interval = chartIntervalForSimulationVariant(variant);
   const lookbackMinutes = parseDeeppro3LookbackMinutes(input.lookbackMinutes);
