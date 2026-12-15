@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { AnalysisDatePicker } from "../components/AnalysisDatePicker";
 import { DayScanEntrySignalsTable } from "../components/DayScanEntrySignalsTable";
+import { Deeppro5WatchProgress } from "../components/Deeppro5WatchProgress";
 import { DayScanExitSignalsTable } from "../components/DayScanExitSignalsTable";
 import { SimulationControls } from "../components/SimulationControls";
 import { useDayScanSimulationContext } from "../context/DayScanSimulationContext";
@@ -363,6 +364,10 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
               ? `Checking for the next ${barMinutesForSimulationVariant(ruleVariant)}m candle…`
               : "Advancing to next candle…"}
           </section>
+        )}
+
+        {ruleVariant === "deeppro5" && data?.deeppro5 && (
+          <Deeppro5WatchProgress status={data.deeppro5} />
         )}
 
         {error && (

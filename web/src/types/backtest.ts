@@ -88,6 +88,10 @@ export interface DeepakDayScanPayload {
     minutes: 5 | 10 | 15;
     symbolCount: number;
     sampledSymbols: number;
+    symbols: string[];
+    sampledNames: string[];
+    readingSymbols: string[];
+    activity: "quotes" | "candles" | "watching";
     note: string;
   };
 }
@@ -197,6 +201,10 @@ export interface DayScanSimulationPayload {
     minutes: 5 | 10 | 15;
     symbolCount: number;
     sampledSymbols: number;
+    symbols: string[];
+    sampledNames: string[];
+    readingSymbols: string[];
+    activity: "quotes" | "candles" | "watching";
     note: string;
   };
 }

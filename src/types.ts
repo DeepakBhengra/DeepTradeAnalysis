@@ -649,6 +649,13 @@ export interface DeepakDayScanPayload {
     minutes: 5 | 10 | 15;
     symbolCount: number;
     sampledSymbols: number;
+    /** Full watchlist order, so the page can mark which names are still waiting. */
+    symbols: string[];
+    /** Symbols that already have a live quote in this watch. */
+    sampledNames: string[];
+    /** Symbols in the quote or candle batch being read right now. */
+    readingSymbols: string[];
+    activity: "quotes" | "candles" | "watching";
     note: string;
   };
 }
@@ -750,6 +757,10 @@ export interface DayScanSimulationPayload {
     minutes: 5 | 10 | 15;
     symbolCount: number;
     sampledSymbols: number;
+    symbols: string[];
+    sampledNames: string[];
+    readingSymbols: string[];
+    activity: "quotes" | "candles" | "watching";
     note: string;
   };
 }
