@@ -30,6 +30,10 @@ import {
   useDeeppro3Lookback,
   type Deeppro3LookbackMinutes,
 } from "../utils/deeppro3Lookback";
+import {
+  useDeeppro5Minutes,
+  type Deeppro5Minutes,
+} from "../utils/deeppro5Minutes";
 import { DAY_SCAN_LIVE_REFRESH_UNTIL_IST, todayIstDateKey } from "../utils/istTime";
 import { readLocalStorage, writeLocalStorage } from "../utils/safeStorage";
 
@@ -83,6 +87,7 @@ function descriptionForVariant(
   variant: DayScanRuleVariant,
   profitPct: number,
   deeppro3Lookback: number,
+  deeppro5Minutes: number,
 ): string {
   const label = DAY_SCAN_RULE_VARIANT_LABEL[variant];
   const universe = `${SECTOR_WATCHLIST_SIZE} liquid NSE stocks (Bank, IT, Metal, Insurance, Automobile, Health, Energy, FMCG, Finance, Infra, Consumer, Telecom, Defence)`;
@@ -105,7 +110,7 @@ function descriptionForVariant(
     case "deeppro4":
       return `Deeppro4 watches the live highest bid and highest offer for 5 minutes across ${universe} when Day Scan Simulator is started. More highest-offer touches than highest-bid touches is a BUY. A climb that touches the highest offer while the highest bid price and quantity are close to that offer is also a BUY. SELL is the opposite. Signals go to Day Order Simulator and Samco immediately. Profit % and stop-loss % are the exits. This table shows the watch already running in the simulator.`;
     case "deeppro5":
-      return `Deeppro5 watches from the moment Day Scan Simulator is started, for three candles of the selected 5, 10, or 15 minute size. BUY when most highest-bid touches stepped up and three subsequent green candles crossed or closed within 0.30% of the upper band. SELL when most highest-offer touches stepped down and three subsequent red candles crossed or closed within 0.30% of the lower band. Profit % and stop-loss % are the exits. This table shows the watch already running in the simulator.`;
+      return `Deeppro5 watches from the moment Day Scan Simulator is started, for three ${deeppro5Minutes}-minute candles. BUY when most highest-bid touches stepped up and three subsequent green candles crossed or closed within 0.30% of the upper band. SELL when most highest-offer touches stepped down and three subsequent red candles crossed or closed within 0.30% of the lower band. Profit % and stop-loss % are the exits. The Candle choice is shared with Day Scan Simulator. This table shows the watch already running there.`;
     case "rulePnb":
       return `Scans PNB only with ${label} — a separate RSI/SMI/BB proximity rule from the PNB favourable profit-range study (BUY quality / SELL quality / BUY extended, entry before 14:00 IST). Not mixed with Deepak or Deeppro and not applied to other stocks.${liveRefresh}`;
     case "ruleSunpharma":
@@ -174,6 +179,7 @@ export function DeepakDayScanWidget({
   const [date, setDate] = useState(todayIstDateKey);
   const [variant, setVariant] = useState<DayScanRuleVariant>(readStoredVariant);
   const [deeppro3Lookback, setDeeppro3Lookback] = useDeeppro3Lookback();
+  const [deeppro5Minutes, setDeeppro5Minutes] = useDeeppro5Minutes();
   const [entryPriceMinInput, setEntryPriceMinInput] = useState(() =>
     readStoredPrice(ENTRY_MIN_STORAGE_KEY, DEFAULT_DAY_SCAN_ENTRY_PRICE_MIN),
   );
@@ -183,7 +189,7 @@ export function DeepakDayScanWidget({
   const [watchlistExpanded, setWatchlistExpanded] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
   const { data, loading, loadingElapsedSec, error, info, run, stop, reset } =
-    useVariantDayScan(variant, deeppro3Lookback);
+    useVariantDayScan(variant, deeppro3Lookback, deeppro5Minutes);
   const {
     profitPct,
     setProfitPct,
@@ -212,11 +218,15 @@ export function DeepakDayScanWidget({
     setDeeppro3Lookback(minutes);
   };
 
+  const handleDeeppro5MinutesChange = (minutes: Deeppro5Minutes) => {
+    setDeeppro5Minutes(minutes);
+  };
+
   useEffect(() => {
     hasRunRef.current = false;
     setHasStarted(false);
     reset();
-  }, [deeppro3Lookback, reset]);
+  }, [deeppro3Lookback, deeppro5Minutes, reset]);
 
   const handleVariantChange = (next: DayScanRuleVariant) => {
     if (next === variant) {
@@ -286,7 +296,14 @@ export function DeepakDayScanWidget({
           profitPctDisabled={profitPctSaving}
           deeppro3Lookback={deeppro3Lookback}
           onDeeppro3LookbackChange={handleDeeppro3LookbackChange}
-          description={descriptionForVariant(variant, profitPct, deeppro3Lookback)}
+          deeppro5Minutes={deeppro5Minutes}
+          onDeeppro5MinutesChange={handleDeeppro5MinutesChange}
+          description={descriptionForVariant(
+            variant,
+            profitPct,
+            deeppro3Lookback,
+            deeppro5Minutes,
+          )}
         />
 
         {!isSingleSymbolDayScanVariant(variant) && (

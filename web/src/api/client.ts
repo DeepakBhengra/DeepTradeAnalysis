@@ -610,8 +610,12 @@ export async function fetchDeeppro4DayScan(
 export async function fetchDeeppro5DayScan(
   date: string,
   signal?: AbortSignal,
+  minutes?: number,
 ): Promise<DeepakDayScanPayload> {
   const params = new URLSearchParams({ date });
+  if (minutes != null) {
+    params.set("minutes", String(minutes));
+  }
   const url = `/api/backtest/deeppro5/day-scan?${params.toString()}`;
   return fetchDayScanPayload<DeepakDayScanPayload>(url, signal);
 }

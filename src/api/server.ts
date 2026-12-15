@@ -1088,7 +1088,12 @@ app.get("/api/backtest/deeppro5/day-scan", disableSocketTimeout, async (req, res
       return;
     }
 
-    const payload = buildDeeppro5DayScanPayload({ date: dateParam });
+    const minutesParam =
+      typeof req.query.minutes === "string" ? req.query.minutes : undefined;
+    const payload = buildDeeppro5DayScanPayload({
+      date: dateParam,
+      minutes: minutesParam,
+    });
     res.json(payload);
   } catch (error) {
     const message = formatUnknownError(error);

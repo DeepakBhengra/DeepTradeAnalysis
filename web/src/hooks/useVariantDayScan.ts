@@ -115,6 +115,7 @@ function fetchByVariant(
   date: string,
   signal: AbortSignal,
   lookbackMinutes: number,
+  deeppro5Minutes: number,
 ): Promise<VariantDayScanPayload> {
   switch (variant) {
     case "deepak2":
@@ -134,7 +135,7 @@ function fetchByVariant(
     case "deeppro4":
       return fetchDeeppro4DayScan(date, signal);
     case "deeppro5":
-      return fetchDeeppro5DayScan(date, signal);
+      return fetchDeeppro5DayScan(date, signal, deeppro5Minutes);
     case "rulePnb":
       return fetchRulePnbDayScan(date, signal);
     case "ruleSunpharma":
@@ -154,11 +155,12 @@ function fetchByVariant(
 export function useVariantDayScan(
   variant: DayScanRuleVariant,
   lookbackMinutes = 5,
+  deeppro5Minutes = 5,
 ) {
   const fetchScan = useCallback(
     (date: string, signal: AbortSignal) =>
-      fetchByVariant(variant, date, signal, lookbackMinutes),
-    [lookbackMinutes, variant],
+      fetchByVariant(variant, date, signal, lookbackMinutes, deeppro5Minutes),
+    [deeppro5Minutes, lookbackMinutes, variant],
   );
 
   return useCancellableDayScan(fetchScan);
