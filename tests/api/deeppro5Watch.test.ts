@@ -109,6 +109,28 @@ describe("deeppro5 watch", () => {
     expect(payload.entries).toEqual([]);
   });
 
+  it("names the stocks in the quote batch while that batch is being read", async () => {
+    let seen: string[] = [];
+    let watch: ReturnType<typeof createDeeppro5Watch>;
+    watch = createDeeppro5Watch({
+      date: "2026-12-15",
+      minutes: 5,
+      now: () => START,
+      watchlist: WATCHLIST,
+      fetchQuotes: async () => {
+        seen = watch.toPayload({ now: new Date(START) }).deeppro5?.readingSymbols ?? [];
+        return {
+          "NSE:INFY": book(100, 100, 500, 101, 10),
+          "NSE:TCS": book(200, 199, 10, 200, 800),
+        };
+      },
+      fetchCandles: async () => upperRun(),
+    });
+    await watch.sampleOnce();
+    expect(seen).toEqual(["INFY", "TCS"]);
+    expect(watch.toPayload({ now: new Date(START) }).deeppro5?.activity).toBe("watching");
+  });
+
   it("signals after three 5-minute candles and exits on profit % and stop-loss %", async () => {
     const steps = [
       {
@@ -157,6 +179,8 @@ describe("deeppro5 watch", () => {
       now: new Date(clock),
     });
     expect(early.deeppro5?.phase).toBe("collecting");
+    expect(early.deeppro5?.sampledNames.sort()).toEqual(["INFY", "TCS"]);
+    expect(early.deeppro5?.readingSymbols).toEqual([]);
     expect(early.entries).toEqual([]);
 
     step = 2;

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useApplyRefreshTrigger } from "../hooks/useApplyRefreshTrigger";
 import { DayScanProgressBanner } from "../components/DayScanProgressBanner";
+import { Deeppro5WatchProgress } from "../components/Deeppro5WatchProgress";
 import { DayScanRunControls } from "../components/DayScanRunControls";
 import { DeepakRulesPanel } from "../components/DeepakRulesPanel";
 import { SectorBacktestResultsTable } from "../components/SectorBacktestResultsTable";
@@ -376,10 +377,8 @@ export function DeepakDayScanWidget({
           </section>
         )}
 
-        {filteredData?.deeppro5?.note && (
-          <section className="border border-kite-border bg-kite-surface p-3 text-xs text-kite-text">
-            {filteredData.deeppro5.note}
-          </section>
+        {filteredData?.deeppro5 && (
+          <Deeppro5WatchProgress status={filteredData.deeppro5} />
         )}
 
         {filteredData && (

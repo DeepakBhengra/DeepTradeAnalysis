@@ -39,6 +39,8 @@ import { formatIstTime, getIstTimeParts, isValidAnalysisDate } from "../utils/ma
 import { validateDayScanDate } from "./buildDeepakDayScanPayload.js";
 
 export const DEEPPRO5_SAMPLE_MS = 3_000;
+/** Quotes are read in batches so the page can name the stocks in the current pass. */
+const QUOTE_CHUNK = 20;
 const DEEPPRO5_IDLE_MS = 10 * 60 * 1000;
 const DEEPPRO5_MAX_SAMPLES = 4_000;
 const CANDLE_FETCH_LIMIT = 4;
@@ -339,6 +341,8 @@ export function createDeeppro5Watch(input: {
   let sampling = false;
   let candleAttempts = 0;
   let candlesLoaded = false;
+  let activity: "quotes" | "candles" | "watching" = "watching";
+  let readingSymbols: string[] = [];
 
   function noteSample(book: SymbolBook, quote: KiteQuote, atMs: number): void {
     const bid = fattest(quote.bids);
@@ -372,7 +376,10 @@ export function createDeeppro5Watch(input: {
     }
     candleAttempts += 1;
     let loaded = 0;
+    const inFlight = new Set<string>();
     await mapPool(watchlist, CANDLE_FETCH_LIMIT, async (entry) => {
+      inFlight.add(entry.tradingSymbol);
+      readingSymbols = [...inFlight];
       try {
         const candles = await fetchCandles(entry, minutes, date);
         const book = books.get(entry.tradingSymbol);
@@ -382,6 +389,9 @@ export function createDeeppro5Watch(input: {
         loaded += 1;
       } catch (error) {
         lastError = error instanceof Error ? error.message : String(error);
+      } finally {
+        inFlight.delete(entry.tradingSymbol);
+        readingSymbols = [...inFlight];
       }
     });
     if (loaded > 0) {
@@ -431,23 +441,41 @@ export function createDeeppro5Watch(input: {
 
   async function sampleOnce(): Promise<void> {
     const atMs = now();
+    activity = "quotes";
     try {
-      const symbols = watchlist.map((entry) => `NSE:${entry.tradingSymbol}`);
-      const quotes = symbols.length > 0 ? await fetchQuotes(symbols) : {};
-      lastError = null;
-      for (const entry of watchlist) {
-        const quote = quotes[`NSE:${entry.tradingSymbol}`] ?? quotes[entry.tradingSymbol];
-        const book = books.get(entry.tradingSymbol);
-        if (!quote || !book || !Number.isFinite(quote.lastPrice)) {
-          continue;
+      for (let index = 0; index < watchlist.length; index += QUOTE_CHUNK) {
+        const chunk = watchlist.slice(index, index + QUOTE_CHUNK);
+        readingSymbols = chunk.map((entry) => entry.tradingSymbol);
+        try {
+          const quotes =
+            chunk.length > 0
+              ? await fetchQuotes(chunk.map((entry) => `NSE:${entry.tradingSymbol}`))
+              : {};
+          lastError = null;
+          for (const entry of chunk) {
+            const quote = quotes[`NSE:${entry.tradingSymbol}`] ?? quotes[entry.tradingSymbol];
+            const book = books.get(entry.tradingSymbol);
+            if (!quote || !book || !Number.isFinite(quote.lastPrice)) {
+              continue;
+            }
+            noteSample(book, quote, atMs);
+          }
+        } catch (error) {
+          lastError = error instanceof Error ? error.message : String(error);
         }
-        noteSample(book, quote, atMs);
       }
-    } catch (error) {
-      lastError = error instanceof Error ? error.message : String(error);
+    } finally {
+      readingSymbols = [];
+      activity = "watching";
     }
     if (now() >= deadlineMs) {
-      await ensureCandles();
+      activity = "candles";
+      try {
+        await ensureCandles();
+      } finally {
+        readingSymbols = [];
+        activity = "watching";
+      }
     }
     decide(now());
   }
@@ -611,6 +639,12 @@ export function createDeeppro5Watch(input: {
         minutes,
         symbolCount: watchlist.length,
         sampledSymbols,
+        symbols: watchlist.map((entry) => entry.tradingSymbol),
+        sampledNames: [...books.values()]
+          .filter((book) => book.samples.length > 0)
+          .map((book) => book.entry.tradingSymbol),
+        readingSymbols: [...readingSymbols],
+        activity,
         note,
       },
     };
@@ -676,6 +710,10 @@ function idlePayload(
       minutes,
       symbolCount: SECTOR_WATCHLIST.length,
       sampledSymbols: 0,
+      symbols: [],
+      sampledNames: [],
+      readingSymbols: [],
+      activity: "watching",
       note,
     },
   };
