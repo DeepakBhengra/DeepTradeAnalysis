@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { fetchBbProximity } from "../api/client";
 import type { BbProximityReport } from "../types/dashboard";
 import {
+  BB_PROXIMITY_LIVE_POLL_MS,
   BB_PROXIMITY_MINUTES,
   parseBbProximityMinutes,
   readStoredBbProximityMinutes,
   writeStoredBbProximityMinutes,
   type BbProximityMinutes,
 } from "../utils/bbProximityInterval";
+import { todayIstDateKey } from "../utils/istTime";
 
 interface BbProximityCardProps {
   bbProximity: BbProximityReport | null | undefined;
@@ -16,6 +18,8 @@ interface BbProximityCardProps {
   symbol?: string | null;
   /** Simulation clock. Later candles stay out of a 5m or 10m scan. */
   throughTimeIst?: string | null;
+  /** False while this dashboard tab is in the background. Rows stay; the live reload pauses. */
+  active?: boolean;
 }
 
 function formatGap(match: BbProximityReport["topMatches"][number]): string {
@@ -106,16 +110,24 @@ export function BbProximityCard({
   analysisDate,
   symbol,
   throughTimeIst,
+  active = true,
 }: BbProximityCardProps) {
   const [minutes, setMinutes] = useState<BbProximityMinutes>(readStoredBbProximityMinutes);
   const [remote, setRemote] = useState<BbProximityReport | null>(null);
   const [loadingInterval, setLoadingInterval] = useState(false);
   const [intervalError, setIntervalError] = useState<string | null>(null);
+  const loadedKeyRef = useRef<string | null>(null);
   const requestSymbol = symbolForRequest(symbol);
   const minutesLabel = `${minutes}m`;
+  const liveSession =
+    (throughTimeIst == null || throughTimeIst.length === 0) &&
+    (analysisDate == null || analysisDate === todayIstDateKey());
 
   useEffect(() => {
-    if (minutes === 15 || requestSymbol == null) {
+    const requestKey = `${requestSymbol ?? ""}|${analysisDate ?? ""}|${minutes}|${throughTimeIst ?? ""}`;
+
+    if (requestSymbol == null || (minutes === 15 && !liveSession)) {
+      loadedKeyRef.current = null;
       setRemote(null);
       setIntervalError(null);
       setLoadingInterval(false);
@@ -123,39 +135,86 @@ export function BbProximityCard({
     }
 
     let cancelled = false;
-    setLoadingInterval(true);
-    setIntervalError(null);
-    setRemote(null);
+    let inFlight = false;
+    const sameRequest = loadedKeyRef.current === requestKey;
 
-    void fetchBbProximity({
-      symbol: requestSymbol,
-      analysisDate,
-      minutes,
-      throughTimeIst,
-    })
-      .then((report) => {
-        if (!cancelled) {
-          setRemote(report);
-        }
+    if (!sameRequest) {
+      setIntervalError(null);
+      setRemote(null);
+      if (minutes !== 15) {
+        setLoadingInterval(true);
+      }
+    }
+
+    const load = (initial: boolean) => {
+      if (
+        inFlight ||
+        (typeof document !== "undefined" && document.visibilityState === "hidden" && !initial)
+      ) {
+        return;
+      }
+      inFlight = true;
+      void fetchBbProximity({
+        symbol: requestSymbol,
+        analysisDate,
+        minutes,
+        throughTimeIst,
       })
-      .catch((error: unknown) => {
-        if (!cancelled) {
-          setRemote(null);
-          setIntervalError(error instanceof Error ? error.message : String(error));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setLoadingInterval(false);
-        }
-      });
+        .then((next) => {
+          if (!cancelled) {
+            loadedKeyRef.current = requestKey;
+            setRemote(next);
+            setIntervalError(null);
+          }
+        })
+        .catch((error: unknown) => {
+          if (!cancelled) {
+            setIntervalError(error instanceof Error ? error.message : String(error));
+            if (initial) {
+              setRemote(null);
+            }
+          }
+        })
+        .finally(() => {
+          inFlight = false;
+          if (!cancelled && initial) {
+            setLoadingInterval(false);
+          }
+        });
+    };
+
+    if (!active) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    load(!sameRequest);
+
+    if (!liveSession) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const timer = window.setInterval(() => {
+      load(false);
+    }, BB_PROXIMITY_LIVE_POLL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") {
+        load(false);
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
 
     return () => {
       cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [analysisDate, minutes, requestSymbol, throughTimeIst]);
+  }, [active, analysisDate, liveSession, minutes, requestSymbol, throughTimeIst]);
 
-  const report = minutes === 15 ? bbProximity : remote;
+  const report = minutes === 15 && remote == null ? bbProximity : remote;
   const crossedTop = report?.topMatches.filter((match) => match.matchType === "crossed").length ?? 0;
   const crossedBottom =
     report?.bottomMatches.filter((match) => match.matchType === "crossed").length ?? 0;
@@ -192,7 +251,7 @@ export function BbProximityCard({
         </label>
       </div>
 
-      {loadingInterval && (
+      {loadingInterval && !report && (
         <p className="m-0 text-xs text-kite-muted">Loading {minutesLabel} BB proximity…</p>
       )}
       {intervalError && (
@@ -207,7 +266,7 @@ export function BbProximityCard({
         </p>
       )}
 
-      {!loadingInterval && !intervalError && report && (
+      {report && (
         <>
           <p className="mb-3 text-[10px] leading-snug text-kite-muted">
             {report.dateKey} · BB(20,2) close (≤ {report.thresholdPct}%) or crossed by
