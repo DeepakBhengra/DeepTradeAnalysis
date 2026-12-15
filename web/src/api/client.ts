@@ -611,8 +611,9 @@ export async function fetchDeeppro5DayScan(
   date: string,
   signal?: AbortSignal,
   minutes?: number,
+  action: "start" | "read" | "stop" = "read",
 ): Promise<DeepakDayScanPayload> {
-  const params = new URLSearchParams({ date });
+  const params = new URLSearchParams({ date, action });
   if (minutes != null) {
     params.set("minutes", String(minutes));
   }

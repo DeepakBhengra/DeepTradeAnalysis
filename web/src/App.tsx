@@ -104,27 +104,27 @@ export function App() {
 
       <WidgetTabs active={activeWidget} onChange={setActiveWidget} />
 
-      <StockDashboardWidget
-        isActive={activeWidget === "stockDashboard"}
-        refreshTrigger={refreshTrigger}
-      />
-      <DeepakBacktestWidget
-        isActive={activeWidget === "deepakBacktest"}
-        refreshTrigger={refreshTrigger}
-      />
-      <DeepakDayScanWidget
-        isActive={activeWidget === "deepakDayScan"}
-        refreshTrigger={refreshTrigger}
-      />
-      <DeepakPostMortemWidget
-        isActive={activeWidget === "deepakPostMortem"}
-        refreshTrigger={refreshTrigger}
-      />
-      <DayScanPostMortemWidget
-        isActive={activeWidget === "dayScanPostMortem"}
-        refreshTrigger={refreshTrigger}
-      />
       <DayScanSimulationProvider>
+        <StockDashboardWidget
+          isActive={activeWidget === "stockDashboard"}
+          refreshTrigger={refreshTrigger}
+        />
+        <DeepakBacktestWidget
+          isActive={activeWidget === "deepakBacktest"}
+          refreshTrigger={refreshTrigger}
+        />
+        <DeepakDayScanWidget
+          isActive={activeWidget === "deepakDayScan"}
+          refreshTrigger={refreshTrigger}
+        />
+        <DeepakPostMortemWidget
+          isActive={activeWidget === "deepakPostMortem"}
+          refreshTrigger={refreshTrigger}
+        />
+        <DayScanPostMortemWidget
+          isActive={activeWidget === "dayScanPostMortem"}
+          refreshTrigger={refreshTrigger}
+        />
         <DayScanSimulatorWidget isActive={activeWidget === "dayScanSimulator"} />
         <DayOrderSimulatorWidget isActive={activeWidget === "dayOrderSimulator"} />
         <SamcoTradingWidget isActive={activeWidget === "samcoTrading"} />

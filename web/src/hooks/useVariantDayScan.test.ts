@@ -168,6 +168,7 @@ describe("useVariantDayScan", () => {
       "2026-05-11",
       expect.any(AbortSignal),
       5,
+      "read",
     );
 
     rerender({ variant: "rulePnb" });
@@ -196,6 +197,36 @@ describe("useVariantDayScan", () => {
       "ltm",
       "2026-05-11",
       expect.any(AbortSignal),
+    );
+  });
+
+  it("sends Deeppro5 start only for the call that asks for it", async () => {
+    const { result } = renderHook(() => useVariantDayScan("deeppro5", 5, 15));
+
+    act(() => {
+      result.current.setDeeppro5Action("start");
+    });
+    await act(async () => {
+      await result.current.run("2026-12-15");
+    });
+    expect(fetchDeeppro5DayScan).toHaveBeenLastCalledWith(
+      "2026-12-15",
+      expect.any(AbortSignal),
+      15,
+      "start",
+    );
+
+    act(() => {
+      result.current.setDeeppro5Action("read");
+    });
+    await act(async () => {
+      await result.current.run("2026-12-15");
+    });
+    expect(fetchDeeppro5DayScan).toHaveBeenLastCalledWith(
+      "2026-12-15",
+      expect.any(AbortSignal),
+      15,
+      "read",
     );
   });
 });

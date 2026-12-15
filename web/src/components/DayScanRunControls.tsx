@@ -29,6 +29,10 @@ interface DayScanRunControlsProps {
   onDeeppro3LookbackChange?: (minutes: Deeppro3LookbackMinutes) => void;
   deeppro5Minutes?: Deeppro5Minutes;
   onDeeppro5MinutesChange?: (minutes: Deeppro5Minutes) => void;
+  /** Shared stop-loss %. Blank or 0 is off. Shown for Deeppro5. */
+  stopLossPctInput?: string;
+  onStopLossPctChange?: (value: string) => void;
+  stopLossError?: string | null;
   /** Prefix for input ids when multiple day-scan control blocks are mounted. */
   idPrefix?: string;
 }
@@ -53,6 +57,9 @@ export function DayScanRunControls({
   onDeeppro3LookbackChange,
   deeppro5Minutes,
   onDeeppro5MinutesChange,
+  stopLossPctInput,
+  onStopLossPctChange,
+  stopLossError = null,
   idPrefix = "dayscan",
 }: DayScanRunControlsProps) {
   const dateId = `${idPrefix}-session-date`;
@@ -60,6 +67,7 @@ export function DayScanRunControls({
   const minPriceId = `${idPrefix}-entry-price-min`;
   const maxPriceId = `${idPrefix}-entry-price-max`;
   const profitPctId = `${idPrefix}-profit-pct`;
+  const stopLossId = `${idPrefix}-stop-loss`;
   const showPriceRange =
     entryPriceMin != null &&
     entryPriceMax != null &&
@@ -157,6 +165,24 @@ export function DayScanRunControls({
               onChange={onDeeppro5MinutesChange}
             />
           )}
+        {ruleVariant === "deeppro5" && onStopLossPctChange != null && (
+          <label className="flex flex-col gap-1 text-xs text-kite-muted" htmlFor={stopLossId}>
+            Stop-loss %
+            <input
+              id={stopLossId}
+              type="number"
+              min={0}
+              max={100}
+              step={0.1}
+              inputMode="decimal"
+              value={stopLossPctInput ?? ""}
+              placeholder="off"
+              disabled={loading}
+              onChange={(event) => onStopLossPctChange(event.target.value)}
+              className="w-28 rounded-sm border border-kite-border bg-kite-bg px-2 py-1.5 text-sm text-kite-text disabled:opacity-50"
+            />
+          </label>
+        )}
         {showProfitPct && (
           <Deeppro1ProfitPctSelect
             id={profitPctId}
@@ -183,6 +209,15 @@ export function DayScanRunControls({
         </button>
       </div>
       <p className="m-0 mt-2 text-xs text-kite-muted">{description}</p>
+      {ruleVariant === "deeppro5" && onStopLossPctChange != null && (
+        <p className="m-0 mt-1 text-[11px] text-kite-muted">
+          Stop-loss % is shared with Day Scan Simulator, Day Order Simulator, and Samco.
+          Blank or 0 leaves it off.
+        </p>
+      )}
+      {stopLossError && (
+        <p className="m-0 mt-1 text-[11px] text-kite-red">{stopLossError}</p>
+      )}
       {showPriceRange && (
         <p className="m-0 mt-1 text-[11px] text-kite-muted">
           Results and Samco push only include trades with entry price in ₹{entryPriceMin}–

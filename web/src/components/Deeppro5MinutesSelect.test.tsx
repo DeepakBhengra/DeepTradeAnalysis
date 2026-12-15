@@ -29,6 +29,29 @@ describe("Deeppro5 candle select", () => {
 
     fireEvent.change(select, { target: { value: "10" } });
     expect(onChange).toHaveBeenCalledWith(10);
+    expect(screen.queryByLabelText("Stop-loss %")).toBeNull();
+
+    const onStopLoss = vi.fn();
+    rerender(
+      <DayScanRunControls
+        date="2026-12-15"
+        onDateChange={() => undefined}
+        loading={false}
+        onRun={() => undefined}
+        onStop={() => undefined}
+        description="Deeppro5"
+        ruleVariant="deeppro5"
+        onRuleVariantChange={() => undefined}
+        deeppro5Minutes={10}
+        onDeeppro5MinutesChange={onChange}
+        stopLossPctInput=""
+        onStopLossPctChange={onStopLoss}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Stop-loss %"), {
+      target: { value: "0.4" },
+    });
+    expect(onStopLoss).toHaveBeenCalledWith("0.4");
 
     rerender(
       <DayScanRunControls

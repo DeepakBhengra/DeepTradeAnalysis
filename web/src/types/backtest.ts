@@ -80,6 +80,16 @@ export interface DeepakDayScanPayload {
   errors: DeepakDayScanError[];
   summary: DeepakDayScanSummary;
   runAt: string;
+  /** Present for Deeppro5 so the page can show a live watch instead of an empty result. */
+  deeppro5?: {
+    phase: "idle" | "collecting" | "signaled" | "historical";
+    elapsedMs: number;
+    windowMs: number;
+    minutes: 5 | 10 | 15;
+    symbolCount: number;
+    sampledSymbols: number;
+    note: string;
+  };
 }
 
 export interface DeepakWatchPartyDayScanTrade extends DeepakDayScanTrade {
