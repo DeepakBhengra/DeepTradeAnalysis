@@ -22,6 +22,10 @@ import {
   useDeeppro3Lookback,
   type Deeppro3LookbackMinutes,
 } from "../utils/deeppro3Lookback";
+import {
+  useDeeppro5Minutes,
+  type Deeppro5Minutes,
+} from "../utils/deeppro5Minutes";
 import { todayIstDateKey } from "../utils/istTime";
 import { readLocalStorage, writeLocalStorage } from "../utils/safeStorage";
 import {
@@ -58,6 +62,8 @@ export interface DayScanSimulationContextValue {
   ruleVariantLabel: string;
   deeppro3Lookback: Deeppro3LookbackMinutes;
   setDeeppro3Lookback: (minutes: Deeppro3LookbackMinutes) => void;
+  deeppro5Minutes: Deeppro5Minutes;
+  setDeeppro5Minutes: (minutes: Deeppro5Minutes) => void;
   entryPriceMinInput: string;
   entryPriceMaxInput: string;
   setEntryPriceMinInput: (value: string) => void;
@@ -103,6 +109,7 @@ export function DayScanSimulationProvider({ children }: { children: ReactNode })
   const [ruleVariant, setRuleVariantState] =
     useState<DayScanSimulationVariant>(readStoredVariant);
   const [deeppro3Lookback, setDeeppro3Lookback] = useDeeppro3Lookback();
+  const [deeppro5Minutes, setDeeppro5Minutes] = useDeeppro5Minutes();
   const [entryPriceMinInput, setEntryPriceMinInputState] = useState(() =>
     readStoredPrice(ENTRY_MIN_STORAGE_KEY, DEFAULT_DAY_SCAN_ENTRY_PRICE_MIN),
   );
@@ -124,6 +131,7 @@ export function DayScanSimulationProvider({ children }: { children: ReactNode })
     ruleVariant,
     () => new Date(),
     deeppro3Lookback,
+    deeppro5Minutes,
   );
   const profit = useSamcoProfitPct(true);
 
@@ -206,6 +214,8 @@ export function DayScanSimulationProvider({ children }: { children: ReactNode })
     ruleVariantLabel: DAY_SCAN_SIMULATION_VARIANT_LABEL[ruleVariant],
     deeppro3Lookback,
     setDeeppro3Lookback,
+    deeppro5Minutes,
+    setDeeppro5Minutes,
     entryPriceMinInput,
     entryPriceMaxInput,
     setEntryPriceMinInput,

@@ -47,6 +47,7 @@ const CSV_PREFIX: Record<DayScanRuleVariant, string> = {
   deeppro2: "deeppro2-day-scan",
   deeppro3: "deeppro3-day-scan",
   deeppro4: "deeppro4-day-scan",
+  deeppro5: "deeppro5-day-scan",
   rulePnb: "rule-pnb-day-scan",
   ruleSunpharma: "rule-sunpharma-day-scan",
   ruleLtm: "rule-ltm-day-scan",
@@ -103,6 +104,8 @@ function descriptionForVariant(
       return `Deeppro3 watches the live highest-bid and highest-offer graphs for the last ${deeppro3Lookback === 1 ? "1 minute" : `${deeppro3Lookback} minutes`}. BUY when both graphs have more BID than OFFER and price is climbing, and the last hour of 15-minute candles has more BB-upper proximity than BB-lower. SELL is the opposite. The suggestion is on the stock dashboard next to those graphs. This scan does not invent bid or offer touches.${liveRefresh}`;
     case "deeppro4":
       return `Deeppro4 watches the live highest bid and highest offer for 5 minutes across ${universe} when Day Scan Simulator is started. More highest-offer touches than highest-bid touches is a BUY. A climb that touches the highest offer while the highest bid price and quantity are close to that offer is also a BUY. SELL is the opposite. Signals go to Day Order Simulator and Samco immediately. Profit % and stop-loss % are the exits. This table shows the watch already running in the simulator.`;
+    case "deeppro5":
+      return `Deeppro5 watches from the moment Day Scan Simulator is started, for three candles of the selected 5, 10, or 15 minute size. BUY when most highest-bid touches stepped up and three subsequent green candles crossed or closed within 0.30% of the upper band. SELL when most highest-offer touches stepped down and three subsequent red candles crossed or closed within 0.30% of the lower band. Profit % and stop-loss % are the exits. This table shows the watch already running in the simulator.`;
     case "rulePnb":
       return `Scans PNB only with ${label} — a separate RSI/SMI/BB proximity rule from the PNB favourable profit-range study (BUY quality / SELL quality / BUY extended, entry before 14:00 IST). Not mixed with Deepak or Deeppro and not applied to other stocks.${liveRefresh}`;
     case "ruleSunpharma":
@@ -133,6 +136,7 @@ function rulesPanelVariant(
   | "deeppro2"
   | "deeppro3"
   | "deeppro4"
+  | "deeppro5"
   | "rulePnb"
   | "ruleSunpharma"
   | "ruleLtm"
@@ -148,6 +152,7 @@ function rulesPanelVariant(
     variant === "deeppro2" ||
     variant === "deeppro3" ||
     variant === "deeppro4" ||
+    variant === "deeppro5" ||
     variant === "rulePnb" ||
     variant === "ruleSunpharma" ||
     isFavourableSymbolRuleVariant(variant)

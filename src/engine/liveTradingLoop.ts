@@ -94,7 +94,10 @@ export async function processLiveTradingCycle(): Promise<LiveTradingCycleResult>
       {
         // Deeppro4 entries are the current minute, not a closed 15m candle.
         mode:
-          dayScanSnapshot.variant === "deeppro4" || dryRun || !liveEnabled
+          dayScanSnapshot.variant === "deeppro4" ||
+          dayScanSnapshot.variant === "deeppro5" ||
+          dryRun ||
+          !liveEnabled
             ? "full"
             : "catch_up",
       },
