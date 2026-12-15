@@ -12,6 +12,7 @@ const fetchDeeppro1DayScan = vi.fn();
 const fetchDeeppro2DayScan = vi.fn();
 const fetchDeeppro3DayScan = vi.fn();
 const fetchDeeppro4DayScan = vi.fn();
+const fetchDeeppro5DayScan = vi.fn();
 const fetchRulePnbDayScan = vi.fn();
 const fetchRuleSunpharmaDayScan = vi.fn();
 const fetchFavourableSymbolDayScan = vi.fn();
@@ -33,6 +34,7 @@ vi.mock("../api/client", () => ({
   fetchDeeppro2DayScan: (...args: unknown[]) => fetchDeeppro2DayScan(...args),
   fetchDeeppro3DayScan: (...args: unknown[]) => fetchDeeppro3DayScan(...args),
   fetchDeeppro4DayScan: (...args: unknown[]) => fetchDeeppro4DayScan(...args),
+  fetchDeeppro5DayScan: (...args: unknown[]) => fetchDeeppro5DayScan(...args),
   fetchRulePnbDayScan: (...args: unknown[]) => fetchRulePnbDayScan(...args),
   fetchRuleSunpharmaDayScan: (...args: unknown[]) =>
     fetchRuleSunpharmaDayScan(...args),
@@ -85,6 +87,10 @@ describe("useVariantDayScan", () => {
     fetchDeeppro4DayScan.mockResolvedValue({
       ...payload,
       label: "deeppro4",
+    });
+    fetchDeeppro5DayScan.mockResolvedValue({
+      ...payload,
+      label: "deeppro5",
     });
     fetchRulePnbDayScan.mockResolvedValue({
       ...payload,
@@ -149,6 +155,16 @@ describe("useVariantDayScan", () => {
       await result.current.run("2026-05-11");
     });
     expect(fetchDeeppro3DayScan).toHaveBeenCalledWith(
+      "2026-05-11",
+      expect.any(AbortSignal),
+      5,
+    );
+
+    rerender({ variant: "deeppro5" });
+    await act(async () => {
+      await result.current.run("2026-05-11");
+    });
+    expect(fetchDeeppro5DayScan).toHaveBeenCalledWith(
       "2026-05-11",
       expect.any(AbortSignal),
       5,

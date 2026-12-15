@@ -742,11 +742,13 @@ export function resetDeeppro5WatchForTests(): void {
 export function buildDeeppro5DayScanPayload(input: {
   date: string;
   now?: Date;
+  minutes?: unknown;
 }): DeepakDayScanPayload {
   const dateError = validateDayScanDate(input.date);
   if (dateError) {
     throw new Error(dateError);
   }
+  const minutes = parseDeeppro5Minutes(input.minutes ?? active?.minutes);
   const now = input.now ?? new Date();
   const simulation =
     active && active.date === input.date
@@ -755,8 +757,8 @@ export function buildDeeppro5DayScanPayload(input: {
           input.date,
           now,
           "idle",
-          "Start Day Scan Simulator on Deeppro5 to watch the sector list for three candles.",
-          active?.minutes ?? DEEPPRO5_DEFAULT_MINUTES,
+          `Start Day Scan Simulator on Deeppro5 to watch the sector list for three ${minutes}-minute candles.`,
+          minutes,
         );
   const trades: DeepakDayScanTrade[] = simulation.entries;
   const stocksWithSignals = new Set(trades.map((trade) => trade.tradingSymbol)).size;

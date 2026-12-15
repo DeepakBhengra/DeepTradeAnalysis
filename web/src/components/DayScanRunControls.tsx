@@ -2,7 +2,9 @@ import type { ReactNode } from "react";
 
 import { Deeppro1ProfitPctSelect } from "./Deeppro1ProfitPctSelect";
 import { Deeppro3LookbackSelect } from "./Deeppro3LookbackSelect";
+import { Deeppro5MinutesSelect } from "./Deeppro5MinutesSelect";
 import type { Deeppro3LookbackMinutes } from "../utils/deeppro3Lookback";
+import type { Deeppro5Minutes } from "../utils/deeppro5Minutes";
 import type { DayScanRuleVariant } from "../hooks/useVariantDayScan";
 import { DAY_SCAN_RULE_VARIANT_OPTIONS } from "../hooks/useVariantDayScan";
 
@@ -25,6 +27,8 @@ interface DayScanRunControlsProps {
   profitPctDisabled?: boolean;
   deeppro3Lookback?: Deeppro3LookbackMinutes;
   onDeeppro3LookbackChange?: (minutes: Deeppro3LookbackMinutes) => void;
+  deeppro5Minutes?: Deeppro5Minutes;
+  onDeeppro5MinutesChange?: (minutes: Deeppro5Minutes) => void;
   /** Prefix for input ids when multiple day-scan control blocks are mounted. */
   idPrefix?: string;
 }
@@ -47,6 +51,8 @@ export function DayScanRunControls({
   profitPctDisabled = false,
   deeppro3Lookback,
   onDeeppro3LookbackChange,
+  deeppro5Minutes,
+  onDeeppro5MinutesChange,
   idPrefix = "dayscan",
 }: DayScanRunControlsProps) {
   const dateId = `${idPrefix}-session-date`;
@@ -139,6 +145,16 @@ export function DayScanRunControls({
               value={deeppro3Lookback}
               disabled={loading}
               onChange={onDeeppro3LookbackChange}
+            />
+          )}
+        {ruleVariant === "deeppro5" &&
+          deeppro5Minutes != null &&
+          onDeeppro5MinutesChange != null && (
+            <Deeppro5MinutesSelect
+              id={`${idPrefix}-deeppro5-minutes`}
+              value={deeppro5Minutes}
+              disabled={loading}
+              onChange={onDeeppro5MinutesChange}
             />
           )}
         {showProfitPct && (

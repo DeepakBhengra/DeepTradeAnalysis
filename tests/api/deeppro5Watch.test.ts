@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildDeeppro5DayScanPayload,
   createDeeppro5Watch,
   readDeeppro5Simulation,
   resetDeeppro5WatchForTests,
@@ -59,6 +60,18 @@ const WATCHLIST: SectorWatchlistEntry[] = [
 ];
 
 describe("deeppro5 watch", () => {
+  it("reads the selected candle size when no watch is running", () => {
+    resetDeeppro5WatchForTests();
+    const payload = buildDeeppro5DayScanPayload({
+      date: "2026-12-15",
+      minutes: "15",
+      now: new Date("2026-12-15T04:37:00.000Z"),
+    });
+    expect(payload.date).toBe("2026-12-15");
+    expect(payload.trades).toEqual([]);
+    expect(payload.summary.totalSignals).toBe(0);
+  });
+
   it("returns no trades for a past date", () => {
     resetDeeppro5WatchForTests();
     const payload = readDeeppro5Simulation({
