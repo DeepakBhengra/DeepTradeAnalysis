@@ -176,6 +176,7 @@ export function DashboardContent({
               throughTimeIst={
                 data.mode === "simulation" ? data.simulation?.simulatedTimeIst : null
               }
+              active={liveQuoteEnabled}
             />
 
             <div className="border border-kite-border bg-kite-surface p-2">
