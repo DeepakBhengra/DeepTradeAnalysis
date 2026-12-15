@@ -34,6 +34,8 @@ import {
   useDeeppro5Minutes,
   type Deeppro5Minutes,
 } from "../utils/deeppro5Minutes";
+import { useDayScanSimulationContext } from "../context/DayScanSimulationContext";
+import { fetchDeeppro5DayScan } from "../api/client";
 import { DAY_SCAN_LIVE_REFRESH_UNTIL_IST, todayIstDateKey } from "../utils/istTime";
 import { readLocalStorage, writeLocalStorage } from "../utils/safeStorage";
 
@@ -110,7 +112,7 @@ function descriptionForVariant(
     case "deeppro4":
       return `Deeppro4 watches the live highest bid and highest offer for 5 minutes across ${universe} when Day Scan Simulator is started. More highest-offer touches than highest-bid touches is a BUY. A climb that touches the highest offer while the highest bid price and quantity are close to that offer is also a BUY. SELL is the opposite. Signals go to Day Order Simulator and Samco immediately. Profit % and stop-loss % are the exits. This table shows the watch already running in the simulator.`;
     case "deeppro5":
-      return `Deeppro5 watches from the moment Day Scan Simulator is started, for three ${deeppro5Minutes}-minute candles. BUY when most highest-bid touches stepped up and three subsequent green candles crossed or closed within 0.30% of the upper band. SELL when most highest-offer touches stepped down and three subsequent red candles crossed or closed within 0.30% of the lower band. Profit % and stop-loss % are the exits. The Candle choice is shared with Day Scan Simulator. This table shows the watch already running there.`;
+      return `Deeppro5 starts when you click Run Scan, and watches three ${deeppro5Minutes}-minute candles from that moment. BUY when most highest-bid touches stepped up and three subsequent green candles crossed or closed within 0.30% of the upper band. SELL when most highest-offer touches stepped down and three subsequent red candles crossed or closed within 0.30% of the lower band. Profit % and the stop-loss % on this row close the trade. The page keeps updating until the three candles finish and while exits are still open.`;
     case "rulePnb":
       return `Scans PNB only with ${label} — a separate RSI/SMI/BB proximity rule from the PNB favourable profit-range study (BUY quality / SELL quality / BUY extended, entry before 14:00 IST). Not mixed with Deepak or Deeppro and not applied to other stocks.${liveRefresh}`;
     case "ruleSunpharma":
@@ -188,14 +190,18 @@ export function DeepakDayScanWidget({
   );
   const [watchlistExpanded, setWatchlistExpanded] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
-  const { data, loading, loadingElapsedSec, error, info, run, stop, reset } =
+  const { data, loading, loadingElapsedSec, error, info, run, stop, reset, setDeeppro5Action } =
     useVariantDayScan(variant, deeppro3Lookback, deeppro5Minutes);
+  const { stopLossPctInput, setStopLossPctInput, stopLossError } =
+    useDayScanSimulationContext();
   const {
     profitPct,
     setProfitPct,
     saving: profitPctSaving,
   } = useSamcoProfitPct(isActive);
   const hasRunRef = useRef(false);
+  const loadingRef = useRef(loading);
+  loadingRef.current = loading;
 
   const variantLabel = DAY_SCAN_RULE_VARIANT_LABEL[variant];
   const entryPriceMin = parseDayScanEntryPriceInput(
@@ -252,8 +258,38 @@ export function DeepakDayScanWidget({
   const handleRun = () => {
     hasRunRef.current = true;
     setHasStarted(true);
+    if (variant === "deeppro5") {
+      setDeeppro5Action("start");
+    }
     void run(date);
+    if (variant === "deeppro5") {
+      setDeeppro5Action("read");
+    }
   };
+
+  const handleStop = () => {
+    if (variant === "deeppro5") {
+      setHasStarted(false);
+      void fetchDeeppro5DayScan(date, undefined, deeppro5Minutes, "stop");
+    }
+    stop();
+  };
+
+  useEffect(() => {
+    if (variant !== "deeppro5" || !hasStarted) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      if (loadingRef.current) {
+        return;
+      }
+      setDeeppro5Action("read");
+      void run(date);
+    }, 5000);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [date, deeppro5Minutes, hasStarted, run, setDeeppro5Action, variant]);
 
   useApplyRefreshTrigger(refreshTrigger, isActive, () => {
     if (hasRunRef.current) {
@@ -282,7 +318,7 @@ export function DeepakDayScanWidget({
           }}
           loading={loading}
           onRun={handleRun}
-          onStop={stop}
+          onStop={handleStop}
           ruleVariant={variant}
           onRuleVariantChange={handleVariantChange}
           entryPriceMin={entryPriceMinInput}
@@ -298,6 +334,9 @@ export function DeepakDayScanWidget({
           onDeeppro3LookbackChange={handleDeeppro3LookbackChange}
           deeppro5Minutes={deeppro5Minutes}
           onDeeppro5MinutesChange={handleDeeppro5MinutesChange}
+          stopLossPctInput={stopLossPctInput}
+          onStopLossPctChange={setStopLossPctInput}
+          stopLossError={stopLossError}
           description={descriptionForVariant(
             variant,
             profitPct,
@@ -337,11 +376,22 @@ export function DeepakDayScanWidget({
           </section>
         )}
 
+        {filteredData?.deeppro5?.note && (
+          <section className="border border-kite-border bg-kite-surface p-3 text-xs text-kite-text">
+            {filteredData.deeppro5.note}
+          </section>
+        )}
+
         {filteredData && (
           <SectorBacktestResultsTable
             payload={filteredData}
             csvFilePrefix={CSV_PREFIX[variant]}
-            showStopSummary={variant === "watchParty"}
+            showStopSummary={variant === "watchParty" || variant === "deeppro5"}
+            emptyMessage={
+              filteredData.deeppro5?.phase === "collecting"
+                ? filteredData.deeppro5.note
+                : undefined
+            }
           />
         )}
       </main>

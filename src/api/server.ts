@@ -1090,9 +1090,14 @@ app.get("/api/backtest/deeppro5/day-scan", disableSocketTimeout, async (req, res
 
     const minutesParam =
       typeof req.query.minutes === "string" ? req.query.minutes : undefined;
+    const actionParam =
+      req.query.action === "start" || req.query.action === "stop"
+        ? req.query.action
+        : "read";
     const payload = buildDeeppro5DayScanPayload({
       date: dateParam,
       minutes: minutesParam,
+      action: actionParam,
     });
     res.json(payload);
   } catch (error) {

@@ -743,23 +743,55 @@ export function buildDeeppro5DayScanPayload(input: {
   date: string;
   now?: Date;
   minutes?: unknown;
+  action?: "start" | "read" | "stop";
 }): DeepakDayScanPayload {
   const dateError = validateDayScanDate(input.date);
   if (dateError) {
     throw new Error(dateError);
   }
-  const minutes = parseDeeppro5Minutes(input.minutes ?? active?.minutes);
+  const requestedMinutes = parseDeeppro5Minutes(input.minutes ?? active?.minutes);
   const now = input.now ?? new Date();
-  const simulation =
-    active && active.date === input.date
-      ? active.toPayload({ now })
-      : idlePayload(
-          input.date,
-          now,
-          "idle",
-          `Start Day Scan Simulator on Deeppro5 to watch the sector list for three ${minutes}-minute candles.`,
-          minutes,
-        );
+  const today = getIstTimeParts(now).dateKey;
+  const action = input.action ?? "read";
+
+  if (action === "stop") {
+    active?.stop();
+    stoppedByUser = true;
+  } else if (action === "start" && input.date === today) {
+    stoppedByUser = false;
+    active?.stop();
+    active = createDeeppro5Watch({
+      date: input.date,
+      minutes: requestedMinutes,
+    });
+    active.start();
+  } else if (
+    input.date === today &&
+    active &&
+    active.date === input.date &&
+    !stoppedByUser &&
+    !active.isRunning()
+  ) {
+    active.start();
+  }
+
+  const minutes =
+    active && active.date === input.date ? active.minutes : requestedMinutes;
+  let simulation;
+  if (active && active.date === input.date && !stoppedByUser) {
+    active.touch(now.getTime());
+    simulation = active.toPayload({ now });
+  } else {
+    simulation = idlePayload(
+      input.date,
+      now,
+      "idle",
+      input.date === today
+        ? `Click Run Scan to watch the sector list for three ${minutes}-minute candles. The stop-loss % on this page closes a trade.`
+        : "Deeppro5 reads the live order book and today's candles. Choose today's date and click Run Scan.",
+      minutes,
+    );
+  }
   const trades: DeepakDayScanTrade[] = simulation.entries;
   const stocksWithSignals = new Set(trades.map((trade) => trade.tradingSymbol)).size;
   const profits = trades
@@ -786,5 +818,6 @@ export function buildDeeppro5DayScanPayload(input: {
     errors: simulation.errors,
     summary,
     runAt: now.toISOString(),
+    deeppro5: simulation.deeppro5,
   };
 }

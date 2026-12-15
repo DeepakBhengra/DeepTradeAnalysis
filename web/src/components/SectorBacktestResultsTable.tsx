@@ -18,6 +18,7 @@ interface SectorBacktestResultsTableProps {
   showConfidenceFactors?: boolean;
   showStopSummary?: boolean;
   csvFilePrefix?: string;
+  emptyMessage?: string;
 }
 
 function hasExit(trade: DeepakDayScanTrade): boolean {
@@ -29,6 +30,7 @@ export function SectorBacktestResultsTable({
   showConfidenceFactors = false,
   showStopSummary = false,
   csvFilePrefix,
+  emptyMessage,
 }: SectorBacktestResultsTableProps) {
   const { summary, trades, errors, date, runAt } = payload;
   const exitTrades = trades.filter(hasExit);
@@ -121,7 +123,8 @@ export function SectorBacktestResultsTable({
 
         {trades.length === 0 ? (
           <p className="m-0 text-xs text-kite-muted">
-            No BUY/SELL signals on {date} across the sector watchlist.
+            {emptyMessage ??
+              `No BUY/SELL signals on ${date} across the sector watchlist.`}
           </p>
         ) : (
           <div className="overflow-x-auto">

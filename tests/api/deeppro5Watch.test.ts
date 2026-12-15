@@ -60,6 +60,31 @@ const WATCHLIST: SectorWatchlistEntry[] = [
 ];
 
 describe("deeppro5 watch", () => {
+  it("starts a live watch from Run Scan and stop ends it", () => {
+    resetDeeppro5WatchForTests();
+    const now = new Date("2026-12-15T07:11:00.000Z");
+    const started = buildDeeppro5DayScanPayload({
+      date: "2026-12-15",
+      minutes: 10,
+      action: "start",
+      now,
+    });
+    expect(started.deeppro5?.phase).toBe("collecting");
+    expect(started.deeppro5?.minutes).toBe(10);
+    expect(started.deeppro5?.note).toContain("10m");
+    expect(started.trades).toEqual([]);
+
+    const stopped = buildDeeppro5DayScanPayload({
+      date: "2026-12-15",
+      minutes: 10,
+      action: "stop",
+      now,
+    });
+    expect(stopped.deeppro5?.phase).toBe("idle");
+    expect(stopped.trades).toEqual([]);
+    resetDeeppro5WatchForTests();
+  });
+
   it("reads the selected candle size when no watch is running", () => {
     resetDeeppro5WatchForTests();
     const payload = buildDeeppro5DayScanPayload({

@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 
 import {
   fetchDeepak2DayScan,
@@ -110,12 +110,15 @@ export function isDayScanRuleVariant(
   );
 }
 
+export type Deeppro5DayScanAction = "start" | "read" | "stop";
+
 function fetchByVariant(
   variant: DayScanRuleVariant,
   date: string,
   signal: AbortSignal,
   lookbackMinutes: number,
   deeppro5Minutes: number,
+  deeppro5Action: Deeppro5DayScanAction,
 ): Promise<VariantDayScanPayload> {
   switch (variant) {
     case "deepak2":
@@ -135,7 +138,7 @@ function fetchByVariant(
     case "deeppro4":
       return fetchDeeppro4DayScan(date, signal);
     case "deeppro5":
-      return fetchDeeppro5DayScan(date, signal, deeppro5Minutes);
+      return fetchDeeppro5DayScan(date, signal, deeppro5Minutes, deeppro5Action);
     case "rulePnb":
       return fetchRulePnbDayScan(date, signal);
     case "ruleSunpharma":
@@ -157,11 +160,24 @@ export function useVariantDayScan(
   lookbackMinutes = 5,
   deeppro5Minutes = 5,
 ) {
+  const deeppro5ActionRef = useRef<Deeppro5DayScanAction>("read");
   const fetchScan = useCallback(
     (date: string, signal: AbortSignal) =>
-      fetchByVariant(variant, date, signal, lookbackMinutes, deeppro5Minutes),
+      fetchByVariant(
+        variant,
+        date,
+        signal,
+        lookbackMinutes,
+        deeppro5Minutes,
+        deeppro5ActionRef.current,
+      ),
     [deeppro5Minutes, lookbackMinutes, variant],
   );
+  const scan = useCancellableDayScan(fetchScan);
 
-  return useCancellableDayScan(fetchScan);
+  const setDeeppro5Action = useCallback((action: Deeppro5DayScanAction) => {
+    deeppro5ActionRef.current = action;
+  }, []);
+
+  return { ...scan, setDeeppro5Action };
 }
