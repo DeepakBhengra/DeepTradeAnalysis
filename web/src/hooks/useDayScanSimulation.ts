@@ -60,11 +60,11 @@ interface FetchOptions {
 export const DEEPPRO4_POLL_MS = 3_000;
 
 function isLiveBookVariant(variant: DayScanSimulationVariant): boolean {
-  return variant === "deeppro4" || variant === "deeppro5";
+  return variant === "deeppro4" || variant === "deeppro5" || variant === "deeppro6";
 }
 
 function liveBookPhase(payload: DayScanSimulationPayload | null): string | undefined {
-  return payload?.deeppro4?.phase ?? payload?.deeppro5?.phase;
+  return payload?.deeppro4?.phase ?? payload?.deeppro5?.phase ?? payload?.deeppro6?.phase;
 }
 
 export function useDayScanSimulation(
@@ -148,7 +148,7 @@ export function useDayScanSimulation(
           variant,
           variant === "deeppro3"
             ? { ...options, lookbackMinutes }
-            : variant === "deeppro5"
+            : variant === "deeppro5" || variant === "deeppro6"
               ? { ...options, minutes: deeppro5Minutes }
               : options,
         );
@@ -165,7 +165,7 @@ export function useDayScanSimulation(
           dataRef.current.entries.length > 0 &&
           payload.entries.length === 0 &&
           liveBookPhase(payload) === "idle" &&
-          (payload.deeppro4 != null || payload.deeppro5 != null);
+          (payload.deeppro4 != null || payload.deeppro5 != null || payload.deeppro6 != null);
         if (keepExisting) {
           return dataRef.current;
         }
@@ -521,7 +521,7 @@ export function useDayScanSimulation(
         isLiveBookVariant(variantRef.current)
           ? {
               watch: "stop",
-              ...(variantRef.current === "deeppro5"
+              ...(variantRef.current === "deeppro5" || variantRef.current === "deeppro6"
                 ? { minutes: deeppro5MinutesRef.current }
                 : {}),
             }
@@ -625,10 +625,16 @@ export function useDayScanSimulation(
       return;
     }
     skipPersistRef.current = true;
-    if (previous.variant === "deeppro4" || previous.variant === "deeppro5") {
+    if (
+      previous.variant === "deeppro4" ||
+      previous.variant === "deeppro5" ||
+      previous.variant === "deeppro6"
+    ) {
       void fetchDayScanSimulation(previous.analysisDate, 0, previous.variant, {
         watch: "stop",
-        ...(previous.variant === "deeppro5" ? { minutes: previous.deeppro5Minutes } : {}),
+        ...(previous.variant === "deeppro5" || previous.variant === "deeppro6"
+          ? { minutes: previous.deeppro5Minutes }
+          : {}),
       }).catch(() => undefined);
     }
     reset();
@@ -647,7 +653,8 @@ export function useDayScanSimulation(
       statusToSave === "idle" &&
       data.entries.length === 0 &&
       !data.deeppro4 &&
-      !data.deeppro5
+      !data.deeppro5 &&
+      !data.deeppro6
     ) {
       return;
     }

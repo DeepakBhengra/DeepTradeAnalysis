@@ -155,7 +155,7 @@ export function DayScanRunControls({
               onChange={onDeeppro3LookbackChange}
             />
           )}
-        {ruleVariant === "deeppro5" &&
+        {(ruleVariant === "deeppro5" || ruleVariant === "deeppro6") &&
           deeppro5Minutes != null &&
           onDeeppro5MinutesChange != null && (
             <Deeppro5MinutesSelect
@@ -165,7 +165,7 @@ export function DayScanRunControls({
               onChange={onDeeppro5MinutesChange}
             />
           )}
-        {ruleVariant === "deeppro5" && onStopLossPctChange != null && (
+        {(ruleVariant === "deeppro5" || ruleVariant === "deeppro6") && onStopLossPctChange != null && (
           <label className="flex flex-col gap-1 text-xs text-kite-muted" htmlFor={stopLossId}>
             Stop-loss %
             <input
@@ -209,7 +209,7 @@ export function DayScanRunControls({
         </button>
       </div>
       <p className="m-0 mt-2 text-xs text-kite-muted">{description}</p>
-      {ruleVariant === "deeppro5" && onStopLossPctChange != null && (
+      {(ruleVariant === "deeppro5" || ruleVariant === "deeppro6") && onStopLossPctChange != null && (
         <p className="m-0 mt-1 text-[11px] text-kite-muted">
           Stop-loss % is shared with Day Scan Simulator, Day Order Simulator, and Samco.
           Blank or 0 leaves it off.

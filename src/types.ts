@@ -658,6 +658,20 @@ export interface DeepakDayScanPayload {
     activity: "quotes" | "candles" | "watching";
     note: string;
   };
+  /** Present for Deeppro6 so the page can show the same live candle watch. */
+  deeppro6?: {
+    phase: "idle" | "collecting" | "signaled" | "historical";
+    elapsedMs: number;
+    windowMs: number;
+    minutes: 5 | 10 | 15;
+    symbolCount: number;
+    sampledSymbols: number;
+    symbols: string[];
+    sampledNames: string[];
+    readingSymbols: string[];
+    activity: "quotes" | "candles" | "watching";
+    note: string;
+  };
 }
 
 export type DayScanStrategy =
@@ -671,6 +685,7 @@ export type DayScanStrategy =
   | "deeppro3"
   | "deeppro4"
   | "deeppro5"
+  | "deeppro6"
   | "rulePnb"
   | "ruleSunpharma"
   | "ruleLtm"
@@ -751,6 +766,20 @@ export interface DayScanSimulationPayload {
   };
   /** Present when the simulator is running the live Deeppro5 order-book watch. */
   deeppro5?: {
+    phase: "idle" | "collecting" | "signaled" | "historical";
+    elapsedMs: number;
+    windowMs: number;
+    minutes: 5 | 10 | 15;
+    symbolCount: number;
+    sampledSymbols: number;
+    symbols: string[];
+    sampledNames: string[];
+    readingSymbols: string[];
+    activity: "quotes" | "candles" | "watching";
+    note: string;
+  };
+  /** Present when the simulator is running the live Deeppro6 candle watch. */
+  deeppro6?: {
     phase: "idle" | "collecting" | "signaled" | "historical";
     elapsedMs: number;
     windowMs: number;

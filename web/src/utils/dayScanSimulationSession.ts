@@ -72,7 +72,7 @@ export function readDayScanSimulationSession(input: {
       return null;
     }
     if (
-      input.variant === "deeppro5" &&
+      (input.variant === "deeppro5" || input.variant === "deeppro6") &&
       (parsed.deeppro5Minutes ?? DEEPPRO5_DEFAULT_MINUTES) !==
         (input.deeppro5Minutes ?? DEEPPRO5_DEFAULT_MINUTES)
     ) {

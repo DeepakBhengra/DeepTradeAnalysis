@@ -8,7 +8,8 @@ export type SamcoRuleVariant =
   | "deeppro1"
   | "deeppro2"
   | "deeppro4"
-  | "deeppro5";
+  | "deeppro5"
+  | "deeppro6";
 
 export const DEFAULT_SAMCO_RULE_VARIANT: SamcoRuleVariant = "deepak+deepak2";
 
@@ -26,6 +27,7 @@ export const SAMCO_RULE_VARIANT_OPTIONS: ReadonlyArray<{
   { value: "deeppro2", label: "Deeppro2" },
   { value: "deeppro4", label: "Deeppro4" },
   { value: "deeppro5", label: "Deeppro5" },
+  { value: "deeppro6", label: "Deeppro6" },
 ];
 
 export const SAMCO_RULE_VARIANT_LABEL: Record<SamcoRuleVariant, string> = {
@@ -39,6 +41,7 @@ export const SAMCO_RULE_VARIANT_LABEL: Record<SamcoRuleVariant, string> = {
   deeppro2: "Deeppro2",
   deeppro4: "Deeppro4",
   deeppro5: "Deeppro5",
+  deeppro6: "Deeppro6",
 };
 
 export function isSamcoRuleVariant(

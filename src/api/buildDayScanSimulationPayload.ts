@@ -51,7 +51,7 @@ import {
 } from "./dayScanSimulationCache.js";
 import type { ChartInterval } from "../utils/chartInterval.js";
 import { readDeeppro4Simulation } from "./deeppro4Watch.js";
-import { readDeeppro5Simulation } from "./deeppro5Watch.js";
+import { readDeeppro5Simulation, readDeeppro6Simulation } from "./deeppro5Watch.js";
 import {
   chartIntervalForSimulationVariant,
   simulationCacheVariant,
@@ -218,6 +218,7 @@ function evaluateRuleVariant(
       });
     case "deeppro4":
     case "deeppro5":
+    case "deeppro6":
       return { signals: [] };
     case "rulePnb":
       return isRulePnbSymbol(tradingSymbol)
@@ -497,10 +498,11 @@ export async function buildDayScanSimulationPayload(input: {
       input.watch === "stop" ? "stop" : input.watch === "start" || input.refresh ? "start" : "read";
     return readDeeppro4Simulation({ date: input.date, action });
   }
-  if (variant === "deeppro5") {
+  if (variant === "deeppro5" || variant === "deeppro6") {
     const action =
       input.watch === "stop" ? "stop" : input.watch === "start" || input.refresh ? "start" : "read";
-    return readDeeppro5Simulation({
+    const read = variant === "deeppro6" ? readDeeppro6Simulation : readDeeppro5Simulation;
+    return read({
       date: input.date,
       action,
       minutes: input.minutes,
