@@ -96,6 +96,7 @@ export async function processLiveTradingCycle(): Promise<LiveTradingCycleResult>
         mode:
           dayScanSnapshot.variant === "deeppro4" ||
           dayScanSnapshot.variant === "deeppro5" ||
+          dayScanSnapshot.variant === "deeppro6" ||
           dryRun ||
           !liveEnabled
             ? "full"

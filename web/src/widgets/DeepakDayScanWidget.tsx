@@ -15,6 +15,7 @@ import {
   isDayScanRuleVariant,
   useVariantDayScan,
   type DayScanRuleVariant,
+  type VariantDayScanPayload,
 } from "../hooks/useVariantDayScan";
 import {
   DEFAULT_DAY_SCAN_ENTRY_PRICE_MAX,
@@ -36,7 +37,7 @@ import {
   type Deeppro5Minutes,
 } from "../utils/deeppro5Minutes";
 import { useDayScanSimulationContext } from "../context/DayScanSimulationContext";
-import { fetchDeeppro5DayScan } from "../api/client";
+import { fetchDeeppro5DayScan, fetchDeeppro6DayScan } from "../api/client";
 import { DAY_SCAN_LIVE_REFRESH_UNTIL_IST, todayIstDateKey } from "../utils/istTime";
 import { readLocalStorage, writeLocalStorage } from "../utils/safeStorage";
 
@@ -55,6 +56,7 @@ const CSV_PREFIX: Record<DayScanRuleVariant, string> = {
   deeppro3: "deeppro3-day-scan",
   deeppro4: "deeppro4-day-scan",
   deeppro5: "deeppro5-day-scan",
+  deeppro6: "deeppro6-day-scan",
   rulePnb: "rule-pnb-day-scan",
   ruleSunpharma: "rule-sunpharma-day-scan",
   ruleLtm: "rule-ltm-day-scan",
@@ -76,6 +78,19 @@ function readStoredPrice(key: string, fallback: number): string {
   }
   const parsed = Number(stored);
   return Number.isFinite(parsed) ? String(parsed) : String(fallback);
+}
+
+function liveCandleStatus(payload: VariantDayScanPayload | null) {
+  if (!payload) {
+    return undefined;
+  }
+  if ("deeppro6" in payload && payload.deeppro6) {
+    return payload.deeppro6;
+  }
+  if ("deeppro5" in payload && payload.deeppro5) {
+    return payload.deeppro5;
+  }
+  return undefined;
 }
 
 function isSingleSymbolDayScanVariant(variant: DayScanRuleVariant): boolean {
@@ -114,6 +129,8 @@ function descriptionForVariant(
       return `Deeppro4 watches the live highest bid and highest offer for 5 minutes across ${universe} when Day Scan Simulator is started. More highest-offer touches than highest-bid touches is a BUY. A climb that touches the highest offer while the highest bid price and quantity are close to that offer is also a BUY. SELL is the opposite. Signals go to Day Order Simulator and Samco immediately. Profit % and stop-loss % are the exits. This table shows the watch already running in the simulator.`;
     case "deeppro5":
       return `Deeppro5 starts when you click Run Scan, and watches three ${deeppro5Minutes}-minute candles from that moment. BUY when most highest-bid touches stepped up and three subsequent green candles crossed or closed within 0.30% of the upper band. SELL when most highest-offer touches stepped down and three subsequent red candles crossed or closed within 0.30% of the lower band. Profit % and the stop-loss % on this row close the trade. The page keeps updating until the three candles finish and while exits are still open.`;
+    case "deeppro6":
+      return `Deeppro6 starts when you click Run Scan, and watches three ${deeppro5Minutes}-minute candles from that moment. BUY when three subsequent candles are green and each crossed the upper band by any amount or its high closed within 0.30% of the upper band. SELL when three subsequent candles are red and each crossed the lower band by any amount or its low closed within 0.30% of the lower band. A larger cross is the stronger read. Profit % and the stop-loss % on this row close the trade. The page keeps updating until the three candles finish and while exits are still open.`;
     case "rulePnb":
       return `Scans PNB only with ${label} — a separate RSI/SMI/BB proximity rule from the PNB favourable profit-range study (BUY quality / SELL quality / BUY extended, entry before 14:00 IST). Not mixed with Deepak or Deeppro and not applied to other stocks.${liveRefresh}`;
     case "ruleSunpharma":
@@ -145,6 +162,7 @@ function rulesPanelVariant(
   | "deeppro3"
   | "deeppro4"
   | "deeppro5"
+  | "deeppro6"
   | "rulePnb"
   | "ruleSunpharma"
   | "ruleLtm"
@@ -161,6 +179,7 @@ function rulesPanelVariant(
     variant === "deeppro3" ||
     variant === "deeppro4" ||
     variant === "deeppro5" ||
+    variant === "deeppro6" ||
     variant === "rulePnb" ||
     variant === "ruleSunpharma" ||
     isFavourableSymbolRuleVariant(variant)
@@ -220,6 +239,7 @@ export function DeepakDayScanWidget({
     }
     return filterDayScanPayloadByEntryPrice(data, entryPriceMin, entryPriceMax);
   }, [data, entryPriceMin, entryPriceMax]);
+  const candleStatus = liveCandleStatus(filteredData);
 
   const handleDeeppro3LookbackChange = (minutes: Deeppro3LookbackMinutes) => {
     setDeeppro3Lookback(minutes);
@@ -259,25 +279,26 @@ export function DeepakDayScanWidget({
   const handleRun = () => {
     hasRunRef.current = true;
     setHasStarted(true);
-    if (variant === "deeppro5") {
+    if (variant === "deeppro5" || variant === "deeppro6") {
       setDeeppro5Action("start");
     }
     void run(date);
-    if (variant === "deeppro5") {
+    if (variant === "deeppro5" || variant === "deeppro6") {
       setDeeppro5Action("read");
     }
   };
 
   const handleStop = () => {
-    if (variant === "deeppro5") {
+    if (variant === "deeppro5" || variant === "deeppro6") {
       setHasStarted(false);
-      void fetchDeeppro5DayScan(date, undefined, deeppro5Minutes, "stop");
+      const stopScan = variant === "deeppro6" ? fetchDeeppro6DayScan : fetchDeeppro5DayScan;
+      void stopScan(date, undefined, deeppro5Minutes, "stop");
     }
     stop();
   };
 
   useEffect(() => {
-    if (variant !== "deeppro5" || !hasStarted) {
+    if ((variant !== "deeppro5" && variant !== "deeppro6") || !hasStarted) {
       return;
     }
     const timer = window.setInterval(() => {
@@ -377,19 +398,17 @@ export function DeepakDayScanWidget({
           </section>
         )}
 
-        {filteredData?.deeppro5 && (
-          <Deeppro5WatchProgress status={filteredData.deeppro5} />
-        )}
+        {candleStatus && <Deeppro5WatchProgress status={candleStatus} />}
 
         {filteredData && (
           <SectorBacktestResultsTable
             payload={filteredData}
             csvFilePrefix={CSV_PREFIX[variant]}
-            showStopSummary={variant === "watchParty" || variant === "deeppro5"}
+            showStopSummary={
+              variant === "watchParty" || variant === "deeppro5" || variant === "deeppro6"
+            }
             emptyMessage={
-              filteredData.deeppro5?.phase === "collecting"
-                ? filteredData.deeppro5.note
-                : undefined
+              candleStatus?.phase === "collecting" ? candleStatus.note : undefined
             }
           />
         )}

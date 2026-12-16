@@ -117,7 +117,7 @@ import {
   buildDeeppro4DayScanPayload,
   readDeeppro4Simulation,
 } from "./deeppro4Watch.js";
-import { buildDeeppro5DayScanPayload } from "./deeppro5Watch.js";
+import { buildDeeppro5DayScanPayload, buildDeeppro6DayScanPayload } from "./deeppro5Watch.js";
 import { DayScanSimulationCache } from "./dayScanSimulationCache.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -494,7 +494,9 @@ app.post("/api/samco/day-scan-signals", async (req, res) => {
     // candle apply. Already-ledgered keys are skipped (no duplicate orders).
     // Before the first closed candle (or historical dates): full apply.
     const mode =
-      snapshot.variant === "deeppro4" || snapshot.variant === "deeppro5"
+      snapshot.variant === "deeppro4" ||
+      snapshot.variant === "deeppro5" ||
+      snapshot.variant === "deeppro6"
         ? "full"
         : isToday && latestCandle
           ? "catch_up"
@@ -1095,6 +1097,35 @@ app.get("/api/backtest/deeppro5/day-scan", disableSocketTimeout, async (req, res
         ? req.query.action
         : "read";
     const payload = buildDeeppro5DayScanPayload({
+      date: dateParam,
+      minutes: minutesParam,
+      action: actionParam,
+    });
+    res.json(payload);
+  } catch (error) {
+    const message = formatUnknownError(error);
+    const status =
+      message.includes("date") || message.includes("Invalid") ? 400 : 500;
+    res.status(status).json({ error: message });
+  }
+});
+
+app.get("/api/backtest/deeppro6/day-scan", disableSocketTimeout, async (req, res) => {
+  try {
+    const dateParam = typeof req.query.date === "string" ? req.query.date : undefined;
+
+    if (!dateParam) {
+      res.status(400).json({ error: "Missing date. Use YYYY-MM-DD." });
+      return;
+    }
+
+    const minutesParam =
+      typeof req.query.minutes === "string" ? req.query.minutes : undefined;
+    const actionParam =
+      req.query.action === "start" || req.query.action === "stop"
+        ? req.query.action
+        : "read";
+    const payload = buildDeeppro6DayScanPayload({
       date: dateParam,
       minutes: minutesParam,
       action: actionParam,

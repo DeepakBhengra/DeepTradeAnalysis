@@ -13,6 +13,7 @@ const fetchDeeppro2DayScan = vi.fn();
 const fetchDeeppro3DayScan = vi.fn();
 const fetchDeeppro4DayScan = vi.fn();
 const fetchDeeppro5DayScan = vi.fn();
+const fetchDeeppro6DayScan = vi.fn();
 const fetchRulePnbDayScan = vi.fn();
 const fetchRuleSunpharmaDayScan = vi.fn();
 const fetchFavourableSymbolDayScan = vi.fn();
@@ -35,6 +36,7 @@ vi.mock("../api/client", () => ({
   fetchDeeppro3DayScan: (...args: unknown[]) => fetchDeeppro3DayScan(...args),
   fetchDeeppro4DayScan: (...args: unknown[]) => fetchDeeppro4DayScan(...args),
   fetchDeeppro5DayScan: (...args: unknown[]) => fetchDeeppro5DayScan(...args),
+  fetchDeeppro6DayScan: (...args: unknown[]) => fetchDeeppro6DayScan(...args),
   fetchRulePnbDayScan: (...args: unknown[]) => fetchRulePnbDayScan(...args),
   fetchRuleSunpharmaDayScan: (...args: unknown[]) =>
     fetchRuleSunpharmaDayScan(...args),

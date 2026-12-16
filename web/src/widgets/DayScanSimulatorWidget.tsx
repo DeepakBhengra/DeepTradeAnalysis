@@ -64,6 +64,10 @@ function descriptionForVariant(
     const span = deeppro5Minutes * 3;
     return `Deeppro5 watches the live highest bid and highest offer from the moment Start is pressed, for three ${deeppro5Minutes}-minute candles (${span} minutes when Start lands on a candle open). BUY when most highest-bid touches stepped up and three green candles in a row each crossed the upper band or closed within 0.30% of it. SELL when most highest-offer touches stepped down and three red candles in a row each crossed the lower band or closed within 0.30% of it. If both sides qualify, there is no order. Signals go to Day Order Simulator and Samco, and the shared profit % and stop-loss % close them. A past date does not invent trades.`;
   }
+  if (variant === "deeppro6") {
+    const span = deeppro5Minutes * 3;
+    return `Deeppro6 watches three ${deeppro5Minutes}-minute candles from the moment Start is pressed (${span} minutes when Start lands on a candle open). BUY when three subsequent candles are green and each crossed the upper band by any amount, or its high closed within 0.30% of the upper band. SELL when three subsequent candles are red and each crossed the lower band by any amount, or its low closed within 0.30% of the lower band. A larger cross is the stronger read. If both sides qualify, there is no order. Signals go to Day Order Simulator and Samco, and the shared profit % and stop-loss % close them. A past date does not invent trades.`;
+  }
   if (variant === "deeppro3") {
     const windowLabel = deeppro3Lookback === 1 ? "1 minute" : `${deeppro3Lookback} minutes`;
     return `Deeppro3 watches the live highest-bid and highest-offer graphs for the last ${windowLabel}. BUY when stock-vs-after has more BID than OFFER, stock-vs-time is climbing with more BID than OFFER, and the last hour of 15-minute candles has more BB-upper proximity than BB-lower. SELL is the opposite. The suggestion is shown on the stock dashboard next to those two graphs. This replay does not invent bid or offer touches, so it does not open a Deeppro3 trade from candles.${liveNote}`;
@@ -126,7 +130,11 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
 
   useDayScanLiveRefresh({
     date: analysisDate,
-    hasStarted: hasStarted && ruleVariant !== "deeppro4" && ruleVariant !== "deeppro5",
+    hasStarted:
+      hasStarted &&
+      ruleVariant !== "deeppro4" &&
+      ruleVariant !== "deeppro5" &&
+      ruleVariant !== "deeppro6",
     loading,
     isActive,
     run: () => {
@@ -228,7 +236,7 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
                 onChange={setDeeppro3Lookback}
               />
             )}
-            {ruleVariant === "deeppro5" && (
+            {(ruleVariant === "deeppro5" || ruleVariant === "deeppro6") && (
               <label
                 className="flex flex-col gap-1 text-xs text-kite-muted"
                 htmlFor="dayscan-sim-deeppro5-minutes"
@@ -297,12 +305,16 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
               status={status}
               sessionIndex={sessionIndex}
               sessionCandleCount={
-                ruleVariant === "deeppro4" || ruleVariant === "deeppro5" ? 0 : sessionCandleCount
+                ruleVariant === "deeppro4" || ruleVariant === "deeppro5" || ruleVariant === "deeppro6"
+                  ? 0
+                  : sessionCandleCount
               }
               simulatedTimeIst={simulatedTimeIst}
               loading={loading}
               startAtLatest={
-                ruleVariant === "deeppro4" || ruleVariant === "deeppro5"
+                ruleVariant === "deeppro4" ||
+                ruleVariant === "deeppro5" ||
+                ruleVariant === "deeppro6"
                   ? false
                   : shouldLiveRefreshDayScan(analysisDate)
               }
@@ -311,14 +323,18 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
                   ? "Deeppro4 · press Start to watch the sector list for 5 minutes"
                   : ruleVariant === "deeppro5"
                     ? `Deeppro5 · press Start to watch three ${deeppro5Minutes}m candles`
-                    : undefined
+                    : ruleVariant === "deeppro6"
+                      ? `Deeppro6 · press Start to watch three ${deeppro5Minutes}m candles`
+                      : undefined
               }
               progressLabel={
                 ruleVariant === "deeppro4"
                   ? data?.deeppro4?.note
                   : ruleVariant === "deeppro5"
                     ? data?.deeppro5?.note
-                    : undefined
+                    : ruleVariant === "deeppro6"
+                      ? data?.deeppro6?.note
+                      : undefined
               }
               onStart={start}
               onPause={pause}
@@ -354,7 +370,9 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
               ? `Starting the 5-minute Deeppro4 watch for ${analysisDate}…`
               : ruleVariant === "deeppro5"
                 ? `Starting the Deeppro5 ${deeppro5Minutes}m watch for ${analysisDate}…`
-                : `Loading watchlist candles for ${analysisDate}… (${SECTOR_WATCHLIST_SIZE} symbols)`}
+                : ruleVariant === "deeppro6"
+                  ? `Starting the Deeppro6 ${deeppro5Minutes}m watch for ${analysisDate}…`
+                  : `Loading watchlist candles for ${analysisDate}… (${SECTOR_WATCHLIST_SIZE} symbols)`}
           </section>
         )}
 
@@ -368,6 +386,9 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
 
         {ruleVariant === "deeppro5" && data?.deeppro5 && (
           <Deeppro5WatchProgress status={data.deeppro5} />
+        )}
+        {ruleVariant === "deeppro6" && data?.deeppro6 && (
+          <Deeppro5WatchProgress status={data.deeppro6} />
         )}
 
         {error && (
@@ -408,7 +429,9 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
           emptyNote={
             ruleVariant === "deeppro5"
               ? ` Press Start to watch three ${deeppro5Minutes}m candles from now. A past date does not invent trades.`
-              : ruleVariant === "deeppro4"
+              : ruleVariant === "deeppro6"
+                ? ` Press Start to watch three ${deeppro5Minutes}m candles from now. A past date does not invent trades.`
+                : ruleVariant === "deeppro4"
                 ? " Press Start to watch the sector list for 5 minutes from now. A past date does not invent trades."
                 : undefined
           }

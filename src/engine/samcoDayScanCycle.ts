@@ -104,6 +104,7 @@ function evaluateStrategy(
     }
     case "deeppro4":
     case "deeppro5":
+    case "deeppro6":
       return null;
   }
 }

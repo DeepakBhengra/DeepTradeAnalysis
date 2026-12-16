@@ -18,6 +18,7 @@ import {
   type Deeppro5Minutes,
   type Deeppro5Touch,
 } from "../rules/deeppro5Decision.js";
+import { evaluateDeeppro6 } from "../rules/deeppro6Decision.js";
 import { getSamcoProfitPct, getSamcoStopLossPct } from "../samco/samcoRuntimeSettings.js";
 import {
   SECTOR_WATCHLIST,
@@ -303,9 +304,13 @@ function matchTypeFor(
   return "close";
 }
 
+export type DeepproBandRule = "deeppro5" | "deeppro6";
+
 export function createDeeppro5Watch(input: {
   date: string;
   minutes?: Deeppro5Minutes;
+  /** Deeppro6 uses the same watch and drops the order-book step gate. */
+  rule?: DeepproBandRule;
   now?: () => number;
   fetchQuotes?: Deeppro5QuoteFetcher;
   fetchCandles?: Deeppro5CandleFetcher;
@@ -314,6 +319,9 @@ export function createDeeppro5Watch(input: {
 }): Deeppro5Watch {
   const date = input.date;
   const minutes = input.minutes ?? DEEPPRO5_DEFAULT_MINUTES;
+  const rule = input.rule ?? "deeppro5";
+  const label = rule === "deeppro6" ? "Deeppro6" : "Deeppro5";
+  const errorSymbol = rule === "deeppro6" ? "DEEPPRO6" : "DEEPPRO5";
   const now = input.now ?? (() => Date.now());
   const fetchQuotes = input.fetchQuotes ?? fetchKiteQuotes;
   const fetchCandles = input.fetchCandles ?? fetchDeeppro5Candles;
@@ -416,12 +424,15 @@ export function createDeeppro5Watch(input: {
       book.decided = true;
       const windowSamples = book.samples.filter((sample) => sample.atMs <= deadlineMs);
       const candles = closedCandles(book.candles, startedAtMs, minutes, deadlineMs);
-      const decision = evaluateDeeppro5({
-        samples: windowSamples,
-        candles,
-        minutes,
-        windowComplete: true,
-      });
+      const decision =
+        rule === "deeppro6"
+          ? evaluateDeeppro6({ candles, minutes, windowComplete: true })
+          : evaluateDeeppro5({
+              samples: windowSamples,
+              candles,
+              minutes,
+              windowComplete: true,
+            });
       const last = windowSamples[windowSamples.length - 1];
       if (!decision.side || !last || !Number.isFinite(last.lastPrice)) {
         continue;
@@ -432,9 +443,12 @@ export function createDeeppro5Watch(input: {
         entryAtMs: last.atMs,
         entryTimeIst: formatIstTime(new Date(last.atMs)),
         reason: decision.reason,
-        bidTouches: decision.bidTouches,
-        offerTouches: decision.offerTouches,
-        bbMatchType: matchTypeFor(candles, decision.side),
+        bidTouches: "bidTouches" in decision ? decision.bidTouches : 0,
+        offerTouches: "offerTouches" in decision ? decision.offerTouches : 0,
+        bbMatchType:
+          "matchType" in decision && decision.matchType
+            ? decision.matchType
+            : matchTypeFor(candles, decision.side),
       };
     }
   }
@@ -534,10 +548,10 @@ export function createDeeppro5Watch(input: {
       const profit = exit
         ? roundTripProfit(book.signal.side, book.signal.entryPrice, exit.price)
         : null;
-      const scenarioKey = `deeppro5 ${book.signal.side === "BUY" ? "buy" : "sell"} ${minutes}m`;
+      const scenarioKey = `${rule} ${book.signal.side === "BUY" ? "buy" : "sell"} ${minutes}m`;
       const trade: DayScanSimulationSignal = {
         date,
-        strategy: "deeppro5",
+        strategy: rule,
         side: book.signal.side,
         scenarioNumber: 1,
         scenarioKey,
@@ -566,7 +580,7 @@ export function createDeeppro5Watch(input: {
       if (exit) {
         exits.push({
           date,
-          strategy: "deeppro5",
+          strategy: rule,
           side: book.signal.side,
           scenarioNumber: 1,
           scenarioKey,
@@ -589,7 +603,7 @@ export function createDeeppro5Watch(input: {
 
     const errors: DeepakDayScanError[] = [];
     if (lastError) {
-      errors.push({ tradingSymbol: "DEEPPRO5", sector: "", error: lastError });
+      errors.push({ tradingSymbol: errorSymbol, sector: "", error: lastError });
     }
 
     const complete = now() >= deadlineMs && (candlesLoaded || candleAttempts >= CANDLE_ATTEMPTS);
@@ -597,8 +611,8 @@ export function createDeeppro5Watch(input: {
     const buyCount = entries.filter((entry) => entry.side === "BUY").length;
     const sellCount = entries.filter((entry) => entry.side === "SELL").length;
     const note = complete
-      ? `Deeppro5 · ${clockLabel} IST · three ${minutes}m candles complete · ${buyCount} buy, ${sellCount} sell · sent to Day Order Simulator and Samco`
-      : `Deeppro5 · ${clockLabel} IST · watching ${watchlist.length} stocks · ${formatElapsed(elapsedMs)} / ${formatElapsed(windowMs)} · ${minutes}m candles`;
+      ? `${label} · ${clockLabel} IST · three ${minutes}m candles complete · ${buyCount} buy, ${sellCount} sell · sent to Day Order Simulator and Samco`
+      : `${label} · ${clockLabel} IST · watching ${watchlist.length} stocks · ${formatElapsed(elapsedMs)} / ${formatElapsed(windowMs)} · ${minutes}m candles`;
 
     const profits = exits
       .map((exit) => exit.profit)
@@ -632,21 +646,41 @@ export function createDeeppro5Watch(input: {
       marks,
       errors,
       summary,
-      deeppro5: {
-        phase: complete ? "signaled" : "collecting",
-        elapsedMs,
-        windowMs,
-        minutes,
-        symbolCount: watchlist.length,
-        sampledSymbols,
-        symbols: watchlist.map((entry) => entry.tradingSymbol),
-        sampledNames: [...books.values()]
-          .filter((book) => book.samples.length > 0)
-          .map((book) => book.entry.tradingSymbol),
-        readingSymbols: [...readingSymbols],
-        activity,
-        note,
-      },
+      ...(rule === "deeppro6"
+        ? {
+            deeppro6: {
+              phase: complete ? ("signaled" as const) : ("collecting" as const),
+              elapsedMs,
+              windowMs,
+              minutes,
+              symbolCount: watchlist.length,
+              sampledSymbols,
+              symbols: watchlist.map((entry) => entry.tradingSymbol),
+              sampledNames: [...books.values()]
+                .filter((book) => book.samples.length > 0)
+                .map((book) => book.entry.tradingSymbol),
+              readingSymbols: [...readingSymbols],
+              activity,
+              note,
+            },
+          }
+        : {
+            deeppro5: {
+              phase: complete ? ("signaled" as const) : ("collecting" as const),
+              elapsedMs,
+              windowMs,
+              minutes,
+              symbolCount: watchlist.length,
+              sampledSymbols,
+              symbols: watchlist.map((entry) => entry.tradingSymbol),
+              sampledNames: [...books.values()]
+                .filter((book) => book.samples.length > 0)
+                .map((book) => book.entry.tradingSymbol),
+              readingSymbols: [...readingSymbols],
+              activity,
+              note,
+            },
+          }),
     };
   }
 
@@ -677,20 +711,50 @@ export function createDeeppro5Watch(input: {
   };
 }
 
-let active: Deeppro5Watch | null = null;
-let stoppedByUser = false;
+interface BandSession {
+  active: Deeppro5Watch | null;
+  stoppedByUser: boolean;
+}
+
+const sessions: Record<DeepproBandRule, BandSession> = {
+  deeppro5: { active: null, stoppedByUser: false },
+  deeppro6: { active: null, stoppedByUser: false },
+};
+
+function watchStatus(
+  rule: DeepproBandRule,
+  phase: "idle" | "historical",
+  note: string,
+  minutes: Deeppro5Minutes,
+  now: Date,
+) {
+  return {
+    phase,
+    elapsedMs: 0,
+    windowMs: deeppro5DeadlineMs(now.getTime(), minutes) - now.getTime(),
+    minutes,
+    symbolCount: SECTOR_WATCHLIST.length,
+    sampledSymbols: 0,
+    symbols: [] as string[],
+    sampledNames: [] as string[],
+    readingSymbols: [] as string[],
+    activity: "watching" as const,
+    note,
+  };
+}
 
 function idlePayload(
+  rule: DeepproBandRule,
   date: string,
   now: Date,
   phase: "idle" | "historical",
   note: string,
   minutes: Deeppro5Minutes,
 ): DayScanSimulationPayload {
+  const errorSymbol = rule === "deeppro6" ? "DEEPPRO6" : "DEEPPRO5";
   const errors: DeepakDayScanError[] =
-    phase === "historical"
-      ? [{ tradingSymbol: "DEEPPRO5", sector: "", error: note }]
-      : [];
+    phase === "historical" ? [{ tradingSymbol: errorSymbol, sector: "", error: note }] : [];
+  const status = watchStatus(rule, phase, note, minutes, now);
   return {
     date,
     simulation: {
@@ -703,28 +767,22 @@ function idlePayload(
     marks: [],
     errors,
     summary: emptySummary(SECTOR_WATCHLIST.length, errors.length),
-    deeppro5: {
-      phase,
-      elapsedMs: 0,
-      windowMs: deeppro5DeadlineMs(now.getTime(), minutes) - now.getTime(),
-      minutes,
-      symbolCount: SECTOR_WATCHLIST.length,
-      sampledSymbols: 0,
-      symbols: [],
-      sampledNames: [],
-      readingSymbols: [],
-      activity: "watching",
-      note,
-    },
+    ...(rule === "deeppro6" ? { deeppro6: status } : { deeppro5: status }),
   };
 }
 
-export function readDeeppro5Simulation(input: {
-  date: string;
-  action: "start" | "stop" | "read";
-  minutes?: unknown;
-  now?: Date;
-}): DayScanSimulationPayload {
+function readBandSimulation(
+  rule: DeepproBandRule,
+  input: {
+    date: string;
+    action: "start" | "stop" | "read";
+    minutes?: unknown;
+    now?: Date;
+  },
+  idleNote: string,
+  historicalNote: string,
+): DayScanSimulationPayload {
+  const session = sessions[rule];
   const now = input.now ?? new Date();
   const minutes = parseDeeppro5Minutes(input.minutes);
   const today = getIstTimeParts(now).dateKey;
@@ -733,100 +791,135 @@ export function readDeeppro5Simulation(input: {
   }
   if (input.date !== today) {
     if (input.action === "stop") {
-      active?.stop();
-      stoppedByUser = true;
+      session.active?.stop();
+      session.stoppedByUser = true;
     }
-    return idlePayload(
-      input.date,
-      now,
-      "historical",
-      "Deeppro5 reads the live order book and today's candles. Choose today's date and press Start.",
-      minutes,
-    );
+    return idlePayload(rule, input.date, now, "historical", historicalNote, minutes);
   }
 
   if (input.action === "stop") {
-    active?.stop();
-    stoppedByUser = true;
+    session.active?.stop();
+    session.stoppedByUser = true;
   } else if (input.action === "start") {
-    stoppedByUser = false;
-    active?.stop();
-    active = createDeeppro5Watch({ date: input.date, minutes });
-    active.start();
-  } else if (active && active.date === input.date && !stoppedByUser && !active.isRunning()) {
-    active.start();
+    session.stoppedByUser = false;
+    session.active?.stop();
+    session.active = createDeeppro5Watch({ date: input.date, minutes, rule });
+    session.active.start();
+  } else if (
+    session.active &&
+    session.active.date === input.date &&
+    !session.stoppedByUser &&
+    !session.active.isRunning()
+  ) {
+    session.active.start();
   }
 
-  if (!active || active.date !== input.date) {
-    return idlePayload(
-      input.date,
-      now,
-      "idle",
-      "Press Start to watch the sector list for three candles. Deeppro5 then sends buy and sell signals to Day Order Simulator and Samco.",
-      minutes,
-    );
+  if (!session.active || session.active.date !== input.date) {
+    return idlePayload(rule, input.date, now, "idle", idleNote, minutes);
   }
 
-  active.touch(now.getTime());
-  return active.toPayload({ now });
+  session.active.touch(now.getTime());
+  return session.active.toPayload({ now });
+}
+
+export function readDeeppro5Simulation(input: {
+  date: string;
+  action: "start" | "stop" | "read";
+  minutes?: unknown;
+  now?: Date;
+}): DayScanSimulationPayload {
+  return readBandSimulation(
+    "deeppro5",
+    input,
+    "Press Start to watch the sector list for three candles. Deeppro5 then sends buy and sell signals to Day Order Simulator and Samco.",
+    "Deeppro5 reads the live order book and today's candles. Choose today's date and press Start.",
+  );
+}
+
+export function readDeeppro6Simulation(input: {
+  date: string;
+  action: "start" | "stop" | "read";
+  minutes?: unknown;
+  now?: Date;
+}): DayScanSimulationPayload {
+  return readBandSimulation(
+    "deeppro6",
+    input,
+    "Press Start to watch the sector list for three candles. Three green candles at the upper band are a BUY. Three red candles at the lower band are a SELL.",
+    "Deeppro6 reads today's candles from the moment Start is pressed. Choose today's date and press Start.",
+  );
 }
 
 export function resetDeeppro5WatchForTests(): void {
-  active?.stop();
-  active = null;
-  stoppedByUser = false;
+  sessions.deeppro5.active?.stop();
+  sessions.deeppro5.active = null;
+  sessions.deeppro5.stoppedByUser = false;
 }
 
-export function buildDeeppro5DayScanPayload(input: {
-  date: string;
-  now?: Date;
-  minutes?: unknown;
-  action?: "start" | "read" | "stop";
-}): DeepakDayScanPayload {
+export function resetDeeppro6WatchForTests(): void {
+  sessions.deeppro6.active?.stop();
+  sessions.deeppro6.active = null;
+  sessions.deeppro6.stoppedByUser = false;
+}
+
+function buildBandDayScanPayload(
+  rule: DeepproBandRule,
+  input: {
+    date: string;
+    now?: Date;
+    minutes?: unknown;
+    action?: "start" | "read" | "stop";
+  },
+  idleToday: (minutes: Deeppro5Minutes) => string,
+  idlePast: string,
+): DeepakDayScanPayload {
+  const session = sessions[rule];
   const dateError = validateDayScanDate(input.date);
   if (dateError) {
     throw new Error(dateError);
   }
-  const requestedMinutes = parseDeeppro5Minutes(input.minutes ?? active?.minutes);
+  const requestedMinutes = parseDeeppro5Minutes(input.minutes ?? session.active?.minutes);
   const now = input.now ?? new Date();
   const today = getIstTimeParts(now).dateKey;
   const action = input.action ?? "read";
 
   if (action === "stop") {
-    active?.stop();
-    stoppedByUser = true;
+    session.active?.stop();
+    session.stoppedByUser = true;
   } else if (action === "start" && input.date === today) {
-    stoppedByUser = false;
-    active?.stop();
-    active = createDeeppro5Watch({
+    session.stoppedByUser = false;
+    session.active?.stop();
+    session.active = createDeeppro5Watch({
       date: input.date,
       minutes: requestedMinutes,
+      rule,
     });
-    active.start();
+    session.active.start();
   } else if (
     input.date === today &&
-    active &&
-    active.date === input.date &&
-    !stoppedByUser &&
-    !active.isRunning()
+    session.active &&
+    session.active.date === input.date &&
+    !session.stoppedByUser &&
+    !session.active.isRunning()
   ) {
-    active.start();
+    session.active.start();
   }
 
   const minutes =
-    active && active.date === input.date ? active.minutes : requestedMinutes;
+    session.active && session.active.date === input.date
+      ? session.active.minutes
+      : requestedMinutes;
   let simulation;
-  if (active && active.date === input.date && !stoppedByUser) {
-    active.touch(now.getTime());
-    simulation = active.toPayload({ now });
+  if (session.active && session.active.date === input.date && !session.stoppedByUser) {
+    session.active.touch(now.getTime());
+    simulation = session.active.toPayload({ now });
   } else {
     simulation = idlePayload(
+      rule,
       input.date,
       now,
       "idle",
-      input.date === today
-        ? `Click Run Scan to watch the sector list for three ${minutes}-minute candles. The stop-loss % on this page closes a trade.`
-        : "Deeppro5 reads the live order book and today's candles. Choose today's date and click Run Scan.",
+      input.date === today ? idleToday(minutes) : idlePast,
       minutes,
     );
   }
@@ -856,6 +949,38 @@ export function buildDeeppro5DayScanPayload(input: {
     errors: simulation.errors,
     summary,
     runAt: now.toISOString(),
-    deeppro5: simulation.deeppro5,
+    ...(rule === "deeppro6"
+      ? { deeppro6: simulation.deeppro6 }
+      : { deeppro5: simulation.deeppro5 }),
   };
+}
+
+export function buildDeeppro5DayScanPayload(input: {
+  date: string;
+  now?: Date;
+  minutes?: unknown;
+  action?: "start" | "read" | "stop";
+}): DeepakDayScanPayload {
+  return buildBandDayScanPayload(
+    "deeppro5",
+    input,
+    (minutes) =>
+      `Click Run Scan to watch the sector list for three ${minutes}-minute candles. The stop-loss % on this page closes a trade.`,
+    "Deeppro5 reads the live order book and today's candles. Choose today's date and click Run Scan.",
+  );
+}
+
+export function buildDeeppro6DayScanPayload(input: {
+  date: string;
+  now?: Date;
+  minutes?: unknown;
+  action?: "start" | "read" | "stop";
+}): DeepakDayScanPayload {
+  return buildBandDayScanPayload(
+    "deeppro6",
+    input,
+    (minutes) =>
+      `Click Run Scan to watch the sector list for three ${minutes}-minute candles. Three green candles at the upper band are a BUY. Three red candles at the lower band are a SELL. The stop-loss % on this page closes a trade.`,
+    "Deeppro6 reads today's candles from the moment Run Scan starts. Choose today's date and click Run Scan.",
+  );
 }

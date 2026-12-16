@@ -68,5 +68,24 @@ describe("Deeppro5 candle select", () => {
       />,
     );
     expect(screen.queryByLabelText("Candle")).toBeNull();
+
+    rerender(
+      <DayScanRunControls
+        date="2026-12-15"
+        onDateChange={() => undefined}
+        loading={false}
+        onRun={() => undefined}
+        onStop={() => undefined}
+        description="Deeppro6"
+        ruleVariant="deeppro6"
+        onRuleVariantChange={() => undefined}
+        deeppro5Minutes={15}
+        onDeeppro5MinutesChange={onChange}
+        stopLossPctInput=""
+        onStopLossPctChange={onStopLoss}
+      />,
+    );
+    expect(screen.getByLabelText("Candle")).toHaveValue("15");
+    expect(screen.getByLabelText("Stop-loss %")).toBeTruthy();
   });
 });

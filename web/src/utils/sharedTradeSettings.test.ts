@@ -25,6 +25,7 @@ describe("shared trade settings", () => {
     expect(simulationVariantToSamcoRule("deeppro3")).toBeNull();
     expect(simulationVariantToSamcoRule("deeppro4")).toBe("deeppro4");
     expect(simulationVariantToSamcoRule("deeppro5")).toBe("deeppro5");
+    expect(simulationVariantToSamcoRule("deeppro6")).toBe("deeppro6");
     expect(simulationVariantToSamcoRule("rulePnb")).toBeNull();
   });
 });
