@@ -845,7 +845,7 @@ export function readDeeppro6Simulation(input: {
   return readBandSimulation(
     "deeppro6",
     input,
-    "Press Start to watch the sector list for three candles. Three green candles at the upper band are a BUY. Three red candles at the lower band are a SELL.",
+    "Press Start to watch the sector list for three candles. Three green or red candles at the upper band are a BUY. Three red or green candles at the lower band are a SELL.",
     "Deeppro6 reads today's candles from the moment Start is pressed. Choose today's date and press Start.",
   );
 }
@@ -980,7 +980,7 @@ export function buildDeeppro6DayScanPayload(input: {
     "deeppro6",
     input,
     (minutes) =>
-      `Click Run Scan to watch the sector list for three ${minutes}-minute candles. Three green candles at the upper band are a BUY. Three red candles at the lower band are a SELL. The stop-loss % on this page closes a trade.`,
+      `Click Run Scan to watch the sector list for three ${minutes}-minute candles. Three green or red candles at the upper band are a BUY. Three red or green candles at the lower band are a SELL. The stop-loss % on this page closes a trade.`,
     "Deeppro6 reads today's candles from the moment Run Scan starts. Choose today's date and click Run Scan.",
   );
 }
