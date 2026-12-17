@@ -2,12 +2,12 @@
  * Deeppro6 watches from the moment Day Scan starts, for three candles of the
  * selected size (5, 10, or 15 minutes).
  *
- * BUY when three subsequent candles are green and each crossed the upper band
- * by any amount (a larger cross is the stronger read) or its high closed
+ * BUY when three subsequent candles are green or red and each crossed the upper
+ * band by any amount (a larger cross is the stronger read) or its high closed
  * within 0.30% of the upper band.
  *
- * SELL when three subsequent candles are red and each crossed the lower band
- * by any amount (a deeper cross is the stronger read) or its low closed
+ * SELL when three subsequent candles are red or green and each crossed the lower
+ * band by any amount (a deeper cross is the stronger read) or its low closed
  * within 0.30% of the lower band.
  *
  * If both sides qualify, there is no trade. Profit % and stop-loss % are the exits.
@@ -51,8 +51,12 @@ function isRed(candle: Deeppro5Candle): boolean {
   return candle.close < candle.open;
 }
 
+function hasColor(candle: Deeppro5Candle): boolean {
+  return isGreen(candle) || isRed(candle);
+}
+
 function upperHit(candle: Deeppro5Candle): BandHit | null {
-  if (!isGreen(candle) || !Number.isFinite(candle.close) || candle.close <= 0) {
+  if (!hasColor(candle) || !Number.isFinite(candle.close) || candle.close <= 0) {
     return null;
   }
   const match = classifyBbTopMatch(candle.bbUpper, candle.high, candle.close);
@@ -66,7 +70,7 @@ function upperHit(candle: Deeppro5Candle): BandHit | null {
 }
 
 function lowerHit(candle: Deeppro5Candle): BandHit | null {
-  if (!isRed(candle) || !Number.isFinite(candle.close) || candle.close <= 0) {
+  if (!hasColor(candle) || !Number.isFinite(candle.close) || candle.close <= 0) {
     return null;
   }
   const match = classifyBbBottomMatch(candle.bbLower, candle.low, candle.close);
@@ -123,16 +127,16 @@ function formatPct(value: number): string {
 
 function buyReason(minutesLabel: string, run: RunRead): string {
   if (run.matchType === "crossed" && run.bestCrossPct != null) {
-    return `Three subsequent green ${minutesLabel} candles each crossed the upper band or closed within 0.30% of it. The strongest upper cross is ${formatPct(run.bestCrossPct)} beyond the band.`;
+    return `Three subsequent green or red ${minutesLabel} candles each crossed the upper band or closed within 0.30% of it. The strongest upper cross is ${formatPct(run.bestCrossPct)} beyond the band.`;
   }
-  return `Three subsequent green ${minutesLabel} candles each closed within 0.30% of the upper band.`;
+  return `Three subsequent green or red ${minutesLabel} candles each closed within 0.30% of the upper band.`;
 }
 
 function sellReason(minutesLabel: string, run: RunRead): string {
   if (run.matchType === "crossed" && run.bestCrossPct != null) {
-    return `Three subsequent red ${minutesLabel} candles each crossed the lower band or closed within 0.30% of it. The strongest lower cross is ${formatPct(run.bestCrossPct)} beyond the band.`;
+    return `Three subsequent red or green ${minutesLabel} candles each crossed the lower band or closed within 0.30% of it. The strongest lower cross is ${formatPct(run.bestCrossPct)} beyond the band.`;
   }
-  return `Three subsequent red ${minutesLabel} candles each closed within 0.30% of the lower band.`;
+  return `Three subsequent red or green ${minutesLabel} candles each closed within 0.30% of the lower band.`;
 }
 
 export function evaluateDeeppro6(input: {
@@ -165,7 +169,7 @@ export function evaluateDeeppro6(input: {
     return {
       ...base,
       reason:
-        "Three green upper-band candles and three red lower-band candles both qualify, so Deeppro6 stays flat.",
+        "Three upper-band candles and three lower-band candles both qualify, so Deeppro6 stays flat.",
     };
   }
   if (upper.matched) {
@@ -194,6 +198,6 @@ export function evaluateDeeppro6(input: {
   }
   return {
     ...base,
-    reason: `Deeppro6 stays flat: no three subsequent green ${minutesLabel} upper-band candles; no three subsequent red ${minutesLabel} lower-band candles.`,
+    reason: `Deeppro6 stays flat: no three subsequent green or red ${minutesLabel} upper-band candles; no three subsequent red or green ${minutesLabel} lower-band candles.`,
   };
 }

@@ -66,7 +66,7 @@ function descriptionForVariant(
   }
   if (variant === "deeppro6") {
     const span = deeppro5Minutes * 3;
-    return `Deeppro6 watches three ${deeppro5Minutes}-minute candles from the moment Start is pressed (${span} minutes when Start lands on a candle open). BUY when three subsequent candles are green and each crossed the upper band by any amount, or its high closed within 0.30% of the upper band. SELL when three subsequent candles are red and each crossed the lower band by any amount, or its low closed within 0.30% of the lower band. A larger cross is the stronger read. If both sides qualify, there is no order. Signals go to Day Order Simulator and Samco, and the shared profit % and stop-loss % close them. A past date does not invent trades.`;
+    return `Deeppro6 watches three ${deeppro5Minutes}-minute candles from the moment Start is pressed (${span} minutes when Start lands on a candle open). BUY when three candles in a row are green or red and each crossed the upper band by any amount, or its high closed within 0.30% of the upper band. SELL when three candles in a row are red or green and each crossed the lower band by any amount, or its low closed within 0.30% of the lower band. A larger cross is the stronger read. If both sides qualify, there is no order. Signals go to Day Order Simulator and Samco, and the shared profit % and stop-loss % close them. A past date does not invent trades.`;
   }
   if (variant === "deeppro3") {
     const windowLabel = deeppro3Lookback === 1 ? "1 minute" : `${deeppro3Lookback} minutes`;

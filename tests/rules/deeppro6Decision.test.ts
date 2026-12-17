@@ -81,7 +81,7 @@ describe("evaluateDeeppro6", () => {
     expect(decision.upperRun).toBe(false);
   });
 
-  it("does not buy when the middle candle is red", () => {
+  it("buys when a red candle in the row still crosses the upper band", () => {
     const candles = run((openMs) =>
       candle({
         openMs,
@@ -92,6 +92,26 @@ describe("evaluateDeeppro6", () => {
       }),
     );
     candles[1] = { ...candles[1]!, open: 101, close: 100 };
+    const decision = evaluateDeeppro6({
+      minutes: 5,
+      windowComplete: true,
+      candles,
+    });
+    expect(decision.side).toBe("BUY");
+    expect(decision.upperRun).toBe(true);
+  });
+
+  it("does not buy when the middle candle is a doji", () => {
+    const candles = run((openMs) =>
+      candle({
+        openMs,
+        open: 100,
+        close: 101,
+        high: 103,
+        bbUpper: 102,
+      }),
+    );
+    candles[1] = { ...candles[1]!, open: 101, close: 101 };
     const decision = evaluateDeeppro6({
       minutes: 5,
       windowComplete: true,
@@ -119,6 +139,26 @@ describe("evaluateDeeppro6", () => {
     expect(decision.lowerRun).toBe(true);
     expect(decision.matchType).toBe("crossed");
     expect(decision.bestCrossPct).toBeGreaterThan(0);
+  });
+
+  it("sells when a green candle in the row crosses the lower band", () => {
+    const candles = run((openMs) =>
+      candle({
+        openMs,
+        open: 100,
+        close: 98,
+        low: 96,
+        high: 100.2,
+        bbLower: 97.5,
+      }),
+    );
+    candles[1] = { ...candles[1]!, open: 97, close: 99 };
+    const decision = evaluateDeeppro6({
+      minutes: 5,
+      windowComplete: true,
+      candles,
+    });
+    expect(decision.side).toBe("SELL");
   });
 
   it("sells when the lows only close within 0.30% of the lower band", () => {

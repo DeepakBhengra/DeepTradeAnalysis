@@ -168,15 +168,15 @@ const DEEPPRO5_SCENARIOS = [
 const DEEPPRO6_RULES = [
   "Starts when Day Scan or Day Scan Simulator is started on today's date",
   "Candle size is 5, 10, or 15 minutes. The watch lasts three of those candles",
-  "BUY when three subsequent candles are green and each crossed the upper band by any amount, or its high closed within 0.30% of the upper band. A larger cross is the stronger read",
-  "SELL when three subsequent candles are red and each crossed the lower band by any amount, or its low closed within 0.30% of the lower band. A deeper cross is the stronger read",
+  "BUY when three candles in a row are green or red and each crossed the upper band by any amount, or its high closed within 0.30% of the upper band. A larger cross is the stronger read",
+  "SELL when three candles in a row are red or green and each crossed the lower band by any amount, or its low closed within 0.30% of the lower band. A deeper cross is the stronger read",
   "If both the buy read and the sell read are true, Deeppro6 does not trade",
   "Shared profit % and stop-loss % are the exit",
 ];
 
 const DEEPPRO6_SCENARIOS = [
-  { label: "buy 3 green upper", side: "BUY" as const, number: 1 },
-  { label: "sell 3 red lower", side: "SELL" as const, number: 1 },
+  { label: "buy 3 upper band", side: "BUY" as const, number: 1 },
+  { label: "sell 3 lower band", side: "SELL" as const, number: 1 },
 ];
 
 const FAVOURABLE_SYMBOL_SCENARIOS = [
@@ -379,7 +379,7 @@ export function DeepakRulesPanel({
                       : variant === "deeppro5"
                         ? "From the moment Day Scan starts, watch three 5, 10, or 15 minute candles. BUY when most highest-bid touches stepped up and three green candles in a row crossed or closed within 0.30% of the upper band. SELL is the offer and lower-band opposite. Profit % and stop-loss % close the trade."
                         : variant === "deeppro6"
-                          ? "From the moment Day Scan starts, watch three 5, 10, or 15 minute candles. BUY when three subsequent green candles each crossed the upper band by any amount or closed within 0.30% of it. SELL is three subsequent red candles at the lower band. A larger cross is the stronger read. Profit % and stop-loss % close the trade."
+                          ? "From the moment Day Scan starts, watch three 5, 10, or 15 minute candles. BUY when three candles in a row are green or red and each crossed the upper band by any amount or closed within 0.30% of it. SELL when three candles in a row are red or green and each crossed the lower band by any amount or closed within 0.30% of it. A larger cross is the stronger read. Profit % and stop-loss % close the trade."
                 : variant === "rulePnb"
                   ? `${sessionLabel} · PNB-only rule · favourable profit-range RSI / Stch Mtm / BB proximity gates · not mixed with Deepak or Deeppro · day scan evaluates PNB only.`
                   : variant === "ruleSunpharma"
