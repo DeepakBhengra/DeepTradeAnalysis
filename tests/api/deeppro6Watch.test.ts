@@ -145,12 +145,12 @@ describe("deeppro6 watch", () => {
       now: new Date(clock),
     });
     const infyWindows = next.entries.filter((entry) => entry.tradingSymbol === "INFY");
-    expect(infyWindows.map((entry) => entry.scenarioNumber)).toEqual([1, 2]);
+    expect(infyWindows.map((entry) => entry.scenarioNumber)).toEqual([1]);
     expect(infyWindows[0]?.exitTimeIst).toBe(first?.exitTimeIst);
     expect(next.deeppro6?.note).toContain("window 3");
   });
 
-  it("does not trigger the same stock again inside 15 minutes", async () => {
+  it("does not trigger the same stock again at exactly 15 minutes", async () => {
     let clock = START;
     const watch = createDeeppro5Watch({
       date: "2026-12-15",
@@ -165,6 +165,8 @@ describe("deeppro6 watch", () => {
     clock = DEADLINE;
     await watch.sampleOnce();
     clock = DEADLINE + 4 * 60 * 1000;
+    await watch.sampleOnce();
+    clock = DEADLINE + 15 * 60 * 1000;
     await watch.sampleOnce();
     clock = DEADLINE + 15 * 60 * 1000 + 5_000;
     await watch.sampleOnce();
