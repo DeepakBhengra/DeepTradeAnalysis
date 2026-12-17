@@ -38,6 +38,7 @@ import {
 } from "../utils/deeppro5Minutes";
 import { useDayScanSimulationContext } from "../context/DayScanSimulationContext";
 import { fetchDeeppro5DayScan, fetchDeeppro6DayScan } from "../api/client";
+import { downloadDeeppro6DayReport } from "../utils/deeppro6DayReport";
 import { DAY_SCAN_LIVE_REFRESH_UNTIL_IST, todayIstDateKey } from "../utils/istTime";
 import { readLocalStorage, writeLocalStorage } from "../utils/safeStorage";
 
@@ -130,7 +131,7 @@ function descriptionForVariant(
     case "deeppro5":
       return `Deeppro5 starts when you click Run Scan, and watches three ${deeppro5Minutes}-minute candles from that moment. BUY when most highest-bid touches stepped up and three subsequent green candles crossed or closed within 0.30% of the upper band. SELL when most highest-offer touches stepped down and three subsequent red candles crossed or closed within 0.30% of the lower band. Profit % and the stop-loss % on this row close the trade. The page keeps updating until the three candles finish and while exits are still open.`;
     case "deeppro6":
-      return `Deeppro6 starts when you click Run Scan, and watches three ${deeppro5Minutes}-minute candles from that moment. BUY when three candles in a row are green or red and each crossed the upper band by any amount, or its high closed within 0.30% of the upper band. SELL when three candles in a row are red or green and each crossed the lower band by any amount, or its low closed within 0.30% of the lower band. A larger cross is the stronger read. Profit % and the stop-loss % on this row close the trade. The page keeps updating until the three candles finish and while exits are still open.`;
+      return `Deeppro6 starts when you click Run Scan, and watches three ${deeppro5Minutes}-minute candles from that moment. BUY when three candles in a row are green or red and each crossed the upper band by any amount, or its high closed within 0.30% of the upper band. SELL when three candles in a row are red or green and each crossed the lower band by any amount, or its low closed within 0.30% of the lower band. A larger cross is the stronger read. When those entries go to Day Order Simulator and Samco, the next three candles start and the results refresh. Profit % and the stop-loss % on this row keep closing every open trade. Download the day's XLS for every entry and exit time.`;
     case "rulePnb":
       return `Scans PNB only with ${label} — a separate RSI/SMI/BB proximity rule from the PNB favourable profit-range study (BUY quality / SELL quality / BUY extended, entry before 14:00 IST). Not mixed with Deepak or Deeppro and not applied to other stocks.${liveRefresh}`;
     case "ruleSunpharma":
@@ -399,6 +400,35 @@ export function DeepakDayScanWidget({
         )}
 
         {candleStatus && <Deeppro5WatchProgress status={candleStatus} />}
+
+        {variant === "deeppro6" && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={!filteredData || filteredData.trades.length === 0}
+              onClick={() => {
+                if (!filteredData) {
+                  return;
+                }
+                downloadDeeppro6DayReport({
+                  trades: filteredData.trades,
+                  settings: {
+                    date: filteredData.date,
+                    minutes: deeppro5Minutes,
+                    profitPct,
+                    stopLossPct: stopLossPctInput.trim() === "" ? "off" : stopLossPctInput,
+                  },
+                });
+              }}
+              className="cursor-pointer rounded-sm border border-kite-border bg-kite-bg px-2 py-1 text-[11px] font-medium text-kite-text disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Download day's XLS
+            </button>
+            <p className="m-0 text-[11px] text-kite-muted">
+              One sheet for this date, with the time of every entry and exit.
+            </p>
+          </div>
+        )}
 
         {filteredData && (
           <SectorBacktestResultsTable

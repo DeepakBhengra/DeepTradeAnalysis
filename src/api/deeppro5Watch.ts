@@ -44,6 +44,10 @@ export const DEEPPRO5_SAMPLE_MS = 3_000;
 const QUOTE_CHUNK = 20;
 const DEEPPRO5_IDLE_MS = 10 * 60 * 1000;
 const DEEPPRO5_MAX_SAMPLES = 4_000;
+/** A full session of 3-second quotes, so an earlier window can still hit its exit. */
+const DEEPPRO6_MAX_SAMPLES = 12_000;
+const SESSION_CLOSE_MINUTE = 15 * 60 + 30;
+const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
 const CANDLE_FETCH_LIMIT = 4;
 const CANDLE_ATTEMPTS = 3;
 
@@ -74,6 +78,8 @@ interface FrozenSignal {
   bidTouches: number;
   offerTouches: number;
   bbMatchType: DeepakBbMatchType;
+  /** 1-based pass of three candles. Deeppro5 stays on 1. */
+  windowNumber: number;
 }
 
 interface SymbolBook {
@@ -82,7 +88,7 @@ interface SymbolBook {
   lastTouchKey: string | null;
   candles: Deeppro5Candle[];
   decided: boolean;
-  signal: FrozenSignal | null;
+  signals: FrozenSignal[];
 }
 
 interface ExitFill {
@@ -180,15 +186,12 @@ function favourableHit(
 }
 
 function findExit(
-  book: SymbolBook,
+  signal: FrozenSignal,
+  samples: Deeppro5LevelSample[],
   profitPct: number,
   stopLossPct: number | null,
 ): ExitFill | null {
-  const signal = book.signal;
-  if (!signal) {
-    return null;
-  }
-  for (const sample of book.samples) {
+  for (const sample of samples) {
     if (sample.atMs <= signal.entryAtMs) {
       continue;
     }
@@ -270,6 +273,15 @@ export async function fetchDeeppro5Candles(
   }));
 }
 
+/** 15:30 IST on the same calendar day as `atMs`. */
+function sessionCloseMs(atMs: number): number {
+  const ist = new Date(atMs + IST_OFFSET_MS);
+  const minuteOfDay = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  const intoMinuteMs = ist.getUTCSeconds() * 1000 + ist.getUTCMilliseconds();
+  const midnightMs = atMs - (minuteOfDay * 60 * 1000 + intoMinuteMs);
+  return midnightMs + SESSION_CLOSE_MINUTE * 60 * 1000;
+}
+
 function closedCandles(
   candles: Deeppro5Candle[],
   startedAtMs: number,
@@ -328,8 +340,12 @@ export function createDeeppro5Watch(input: {
   const watchlist = input.watchlist ?? SECTOR_WATCHLIST;
   const sampleIntervalMs = input.sampleIntervalMs ?? DEEPPRO5_SAMPLE_MS;
   const startedAtMs = now();
-  const deadlineMs = deeppro5DeadlineMs(startedAtMs, minutes);
+  let windowStartedAtMs = startedAtMs;
+  let deadlineMs = deeppro5DeadlineMs(windowStartedAtMs, minutes);
   const windowMs = Math.max(minutes * 60 * 1000, deadlineMs - startedAtMs);
+  let windowIndex = 0;
+  let sessionFinished = false;
+  const sampleCap = rule === "deeppro6" ? DEEPPRO6_MAX_SAMPLES : DEEPPRO5_MAX_SAMPLES;
   const books = new Map<string, SymbolBook>();
   for (const entry of watchlist) {
     books.set(entry.tradingSymbol, {
@@ -338,7 +354,7 @@ export function createDeeppro5Watch(input: {
       lastTouchKey: null,
       candles: [],
       decided: false,
-      signal: null,
+      signals: [],
     });
   }
 
@@ -373,8 +389,8 @@ export function createDeeppro5Watch(input: {
       highestOfferPrice: offer?.price ?? null,
       touched: edge,
     });
-    if (book.samples.length > DEEPPRO5_MAX_SAMPLES) {
-      book.samples.splice(0, book.samples.length - DEEPPRO5_MAX_SAMPLES);
+    if (book.samples.length > sampleCap) {
+      book.samples.splice(0, book.samples.length - sampleCap);
     }
   }
 
@@ -422,8 +438,10 @@ export function createDeeppro5Watch(input: {
         continue;
       }
       book.decided = true;
-      const windowSamples = book.samples.filter((sample) => sample.atMs <= deadlineMs);
-      const candles = closedCandles(book.candles, startedAtMs, minutes, deadlineMs);
+      const windowSamples = book.samples.filter(
+        (sample) => sample.atMs >= windowStartedAtMs && sample.atMs <= deadlineMs,
+      );
+      const candles = closedCandles(book.candles, windowStartedAtMs, minutes, deadlineMs);
       const decision =
         rule === "deeppro6"
           ? evaluateDeeppro6({ candles, minutes, windowComplete: true })
@@ -437,7 +455,7 @@ export function createDeeppro5Watch(input: {
       if (!decision.side || !last || !Number.isFinite(last.lastPrice)) {
         continue;
       }
-      book.signal = {
+      book.signals.push({
         side: decision.side,
         entryPrice: last.lastPrice,
         entryAtMs: last.atMs,
@@ -449,7 +467,32 @@ export function createDeeppro5Watch(input: {
           "matchType" in decision && decision.matchType
             ? decision.matchType
             : matchTypeFor(candles, decision.side),
-      };
+        windowNumber: windowIndex + 1,
+      });
+    }
+    rollWindow(atMs);
+  }
+
+  function rollWindow(atMs: number): void {
+    if (rule !== "deeppro6" || sessionFinished || atMs < deadlineMs) {
+      return;
+    }
+    if (!candlesLoaded && candleAttempts < CANDLE_ATTEMPTS) {
+      return;
+    }
+    const nextStart = deadlineMs;
+    const nextDeadline = deeppro5DeadlineMs(nextStart, minutes);
+    if (nextDeadline > sessionCloseMs(nextStart)) {
+      sessionFinished = true;
+      return;
+    }
+    windowIndex += 1;
+    windowStartedAtMs = nextStart;
+    deadlineMs = nextDeadline;
+    candlesLoaded = false;
+    candleAttempts = 0;
+    for (const book of books.values()) {
+      book.decided = false;
     }
   }
 
@@ -522,7 +565,11 @@ export function createDeeppro5Watch(input: {
     now?: Date;
   }): DayScanSimulationPayload {
     const clock = options?.now ?? new Date(now());
-    const elapsedMs = Math.max(0, now() - startedAtMs);
+    const elapsedMs =
+      rule === "deeppro6"
+        ? Math.max(0, Math.min(now() - windowStartedAtMs, Math.max(0, deadlineMs - windowStartedAtMs)))
+        : Math.max(0, now() - startedAtMs);
+    const currentWindowMs = Math.max(minutes * 60 * 1000, deadlineMs - windowStartedAtMs);
     const profitPct = options?.profitPct ?? getSamcoProfitPct(clock);
     const stopLossPct =
       options && "stopLossPct" in options
@@ -540,64 +587,66 @@ export function createDeeppro5Watch(input: {
         sampledSymbols += 1;
       }
       const latest = book.samples[book.samples.length - 1];
-      if (!book.signal || !latest) {
+      if (book.signals.length === 0 || !latest) {
         continue;
       }
-      const exit = findExit(book, profitPct, stopLossPct);
-      const profitTarget = profitPct > 0 ? (book.signal.entryPrice * profitPct) / 100 : 0;
-      const profit = exit
-        ? roundTripProfit(book.signal.side, book.signal.entryPrice, exit.price)
-        : null;
-      const scenarioKey = `${rule} ${book.signal.side === "BUY" ? "buy" : "sell"} ${minutes}m`;
-      const trade: DayScanSimulationSignal = {
-        date,
-        strategy: rule,
-        side: book.signal.side,
-        scenarioNumber: 1,
-        scenarioKey,
-        entryTimeIst: book.signal.entryTimeIst,
-        entryPrice: book.signal.entryPrice,
-        exitTimeIst: exit?.timeIst ?? null,
-        exitPrice: exit?.price ?? null,
-        targetHit: exit?.targetHit ?? false,
-        profit,
-        profitTarget,
-        bbMatchType: book.signal.bbMatchType,
-        symbol: book.entry.tradingSymbol,
-        tradingSymbol: book.entry.tradingSymbol,
-        sector: book.entry.sector,
-        exitReason: exit ? (exit.stopLossHit ? "stop_loss" : "target") : null,
-        stopLossHit: exit?.stopLossHit ?? false,
-        markPrice: latest.lastPrice,
-        confidenceFactors: [book.signal.reason],
-      };
-      entries.push(trade);
       marks.push({
         tradingSymbol: book.entry.tradingSymbol,
         price: latest.lastPrice,
         timeIst: formatIstTime(new Date(latest.atMs)),
       });
-      if (exit) {
-        exits.push({
+      for (const signal of book.signals) {
+        const exit = findExit(signal, book.samples, profitPct, stopLossPct);
+        const profitTarget = profitPct > 0 ? (signal.entryPrice * profitPct) / 100 : 0;
+        const profit = exit
+          ? roundTripProfit(signal.side, signal.entryPrice, exit.price)
+          : null;
+        const scenarioKey = `${rule} ${signal.side === "BUY" ? "buy" : "sell"} ${minutes}m`;
+        const trade: DayScanSimulationSignal = {
           date,
           strategy: rule,
-          side: book.signal.side,
-          scenarioNumber: 1,
+          side: signal.side,
+          scenarioNumber: signal.windowNumber,
           scenarioKey,
-          tradingSymbol: book.entry.tradingSymbol,
-          symbol: book.entry.tradingSymbol,
-          sector: book.entry.sector,
-          entryTimeIst: book.signal.entryTimeIst,
-          entryPrice: book.signal.entryPrice,
-          exitTimeIst: exit.timeIst,
-          exitPrice: exit.price,
-          targetHit: exit.targetHit,
+          entryTimeIst: signal.entryTimeIst,
+          entryPrice: signal.entryPrice,
+          exitTimeIst: exit?.timeIst ?? null,
+          exitPrice: exit?.price ?? null,
+          targetHit: exit?.targetHit ?? false,
           profit,
           profitTarget,
-          bbMatchType: book.signal.bbMatchType,
-          exitReason: exit.stopLossHit ? "stop_loss" : "target",
-          stopLossHit: exit.stopLossHit,
-        });
+          bbMatchType: signal.bbMatchType,
+          symbol: book.entry.tradingSymbol,
+          tradingSymbol: book.entry.tradingSymbol,
+          sector: book.entry.sector,
+          exitReason: exit ? (exit.stopLossHit ? "stop_loss" : "target") : null,
+          stopLossHit: exit?.stopLossHit ?? false,
+          markPrice: latest.lastPrice,
+          confidenceFactors: [signal.reason],
+        };
+        entries.push(trade);
+        if (exit) {
+          exits.push({
+            date,
+            strategy: rule,
+            side: signal.side,
+            scenarioNumber: signal.windowNumber,
+            scenarioKey,
+            tradingSymbol: book.entry.tradingSymbol,
+            symbol: book.entry.tradingSymbol,
+            sector: book.entry.sector,
+            entryTimeIst: signal.entryTimeIst,
+            entryPrice: signal.entryPrice,
+            exitTimeIst: exit.timeIst,
+            exitPrice: exit.price,
+            targetHit: exit.targetHit,
+            profit,
+            profitTarget,
+            bbMatchType: signal.bbMatchType,
+            exitReason: exit.stopLossHit ? "stop_loss" : "target",
+            stopLossHit: exit.stopLossHit,
+          });
+        }
       }
     }
 
@@ -606,13 +655,26 @@ export function createDeeppro5Watch(input: {
       errors.push({ tradingSymbol: errorSymbol, sector: "", error: lastError });
     }
 
-    const complete = now() >= deadlineMs && (candlesLoaded || candleAttempts >= CANDLE_ATTEMPTS);
+    const complete =
+      rule === "deeppro6"
+        ? sessionFinished
+        : now() >= deadlineMs && (candlesLoaded || candleAttempts >= CANDLE_ATTEMPTS);
     const clockLabel = formatIstTime(clock);
     const buyCount = entries.filter((entry) => entry.side === "BUY").length;
     const sellCount = entries.filter((entry) => entry.side === "SELL").length;
-    const note = complete
-      ? `${label} · ${clockLabel} IST · three ${minutes}m candles complete · ${buyCount} buy, ${sellCount} sell · sent to Day Order Simulator and Samco`
-      : `${label} · ${clockLabel} IST · watching ${watchlist.length} stocks · ${formatElapsed(elapsedMs)} / ${formatElapsed(windowMs)} · ${minutes}m candles`;
+    const completedWindows = sessionFinished ? windowIndex + 1 : windowIndex;
+    const sent =
+      rule === "deeppro6" && completedWindows > 0
+        ? ` · ${buyCount} buy, ${sellCount} sell sent · exits follow profit % and stop-loss %`
+        : "";
+    const note =
+      rule === "deeppro6"
+        ? sessionFinished
+          ? `${label} · ${clockLabel} IST · session complete · ${completedWindows} window${completedWindows === 1 ? "" : "s"} · ${minutes}m candles${sent}`
+          : `${label} · ${clockLabel} IST · window ${windowIndex + 1} · watching ${watchlist.length} stocks · ${formatElapsed(elapsedMs)} / ${formatElapsed(currentWindowMs)} · ${minutes}m candles${sent}`
+        : complete
+          ? `${label} · ${clockLabel} IST · three ${minutes}m candles complete · ${buyCount} buy, ${sellCount} sell · sent to Day Order Simulator and Samco`
+          : `${label} · ${clockLabel} IST · watching ${watchlist.length} stocks · ${formatElapsed(elapsedMs)} / ${formatElapsed(windowMs)} · ${minutes}m candles`;
 
     const profits = exits
       .map((exit) => exit.profit)
@@ -651,7 +713,7 @@ export function createDeeppro5Watch(input: {
             deeppro6: {
               phase: complete ? ("signaled" as const) : ("collecting" as const),
               elapsedMs,
-              windowMs,
+              windowMs: currentWindowMs,
               minutes,
               symbolCount: watchlist.length,
               sampledSymbols,
@@ -845,7 +907,7 @@ export function readDeeppro6Simulation(input: {
   return readBandSimulation(
     "deeppro6",
     input,
-    "Press Start to watch the sector list for three candles. Three green or red candles at the upper band are a BUY. Three red or green candles at the lower band are a SELL.",
+    "Press Start to watch the sector list. Each three candles can send entries, then the next three start. Three green or red candles at the upper band are a BUY. Three red or green candles at the lower band are a SELL. Profit % and stop-loss % close each trade.",
     "Deeppro6 reads today's candles from the moment Start is pressed. Choose today's date and press Start.",
   );
 }
@@ -980,7 +1042,7 @@ export function buildDeeppro6DayScanPayload(input: {
     "deeppro6",
     input,
     (minutes) =>
-      `Click Run Scan to watch the sector list for three ${minutes}-minute candles. Three green or red candles at the upper band are a BUY. Three red or green candles at the lower band are a SELL. The stop-loss % on this page closes a trade.`,
+      `Click Run Scan to watch the sector list. After each three ${minutes}-minute candles, entries go out and the next three start. Three green or red candles at the upper band are a BUY. Three red or green candles at the lower band are a SELL. Profit % and stop-loss % close each trade.`,
     "Deeppro6 reads today's candles from the moment Run Scan starts. Choose today's date and click Run Scan.",
   );
 }
