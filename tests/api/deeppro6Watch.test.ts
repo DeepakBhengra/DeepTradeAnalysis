@@ -150,6 +150,31 @@ describe("deeppro6 watch", () => {
     expect(next.deeppro6?.note).toContain("window 3");
   });
 
+  it("does not trigger the same stock again inside 15 minutes", async () => {
+    let clock = START;
+    const watch = createDeeppro5Watch({
+      date: "2026-12-15",
+      minutes: 5,
+      rule: "deeppro6",
+      now: () => clock,
+      watchlist: WATCHLIST.slice(0, 1),
+      fetchQuotes: async () => ({ "NSE:INFY": book(101) }),
+      fetchCandles: async () => upperRun(),
+    });
+    await watch.sampleOnce();
+    clock = DEADLINE;
+    await watch.sampleOnce();
+    clock = DEADLINE + 4 * 60 * 1000;
+    await watch.sampleOnce();
+    clock = DEADLINE + 15 * 60 * 1000 + 5_000;
+    await watch.sampleOnce();
+    const names = watch
+      .toPayload({ now: new Date(clock) })
+      .entries.filter((entry) => entry.tradingSymbol === "INFY");
+    expect(names).toHaveLength(1);
+    expect(names[0]?.entryTimeIst).toBe("10:25");
+  });
+
   it("stops opening windows once the next three candles would pass 15:30 IST", async () => {
     const start = Date.parse("2026-12-15T09:45:00.000Z");
     const deadline = Date.parse("2026-12-15T10:00:00.000Z");

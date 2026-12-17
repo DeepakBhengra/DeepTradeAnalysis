@@ -171,6 +171,7 @@ const DEEPPRO6_RULES = [
   "BUY when three candles in a row are green or red and each crossed the upper band by any amount, or its high closed within 0.30% of the upper band. A larger cross is the stronger read",
   "SELL when three candles in a row are red or green and each crossed the lower band by any amount, or its low closed within 0.30% of the lower band. A deeper cross is the stronger read",
   "If both the buy read and the sell read are true, Deeppro6 does not trade",
+  "A stock that has just triggered is skipped for the next 15 minutes",
   "Shared profit % and stop-loss % are the exit",
 ];
 
