@@ -167,7 +167,7 @@ const DEEPPRO5_SCENARIOS = [
 
 const DEEPPRO6_RULES = [
   "Starts when Day Scan or Day Scan Simulator is started on today's date",
-  "Candle size is 5, 10, or 15 minutes. The watch lasts three of those candles",
+  "Candle size is 5, 10, or 15 minutes. After each three candles the next three start, until 15:30 IST",
   "BUY when three candles in a row are green or red and each crossed the upper band by any amount, or its high closed within 0.30% of the upper band. A larger cross is the stronger read",
   "SELL when three candles in a row are red or green and each crossed the lower band by any amount, or its low closed within 0.30% of the lower band. A deeper cross is the stronger read",
   "If both the buy read and the sell read are true, Deeppro6 does not trade",
@@ -379,7 +379,7 @@ export function DeepakRulesPanel({
                       : variant === "deeppro5"
                         ? "From the moment Day Scan starts, watch three 5, 10, or 15 minute candles. BUY when most highest-bid touches stepped up and three green candles in a row crossed or closed within 0.30% of the upper band. SELL is the offer and lower-band opposite. Profit % and stop-loss % close the trade."
                         : variant === "deeppro6"
-                          ? "From the moment Day Scan starts, watch three 5, 10, or 15 minute candles. BUY when three candles in a row are green or red and each crossed the upper band by any amount or closed within 0.30% of it. SELL when three candles in a row are red or green and each crossed the lower band by any amount or closed within 0.30% of it. A larger cross is the stronger read. Profit % and stop-loss % close the trade."
+                          ? "From the moment Day Scan starts, watch three 5, 10, or 15 minute candles, then the next three, until 15:30 IST. BUY when three candles in a row are green or red and each crossed the upper band by any amount or closed within 0.30% of it. SELL when three candles in a row are red or green and each crossed the lower band by any amount or closed within 0.30% of it. A larger cross is the stronger read. Profit % and stop-loss % close every open trade. The day's entries and exits download as an XLS."
                 : variant === "rulePnb"
                   ? `${sessionLabel} · PNB-only rule · favourable profit-range RSI / Stch Mtm / BB proximity gates · not mixed with Deepak or Deeppro · day scan evaluates PNB only.`
                   : variant === "ruleSunpharma"

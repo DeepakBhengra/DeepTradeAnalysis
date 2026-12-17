@@ -17,6 +17,7 @@ import {
   shouldLiveRefreshDayScan,
 } from "../utils/istTime";
 import { Deeppro1ProfitPctSelect } from "../components/Deeppro1ProfitPctSelect";
+import { downloadDeeppro6DayReport } from "../utils/deeppro6DayReport";
 import { Deeppro3LookbackSelect } from "../components/Deeppro3LookbackSelect";
 import { DEEPPRO5_MINUTES, type Deeppro5Minutes } from "../utils/deeppro5Minutes";
 
@@ -66,7 +67,7 @@ function descriptionForVariant(
   }
   if (variant === "deeppro6") {
     const span = deeppro5Minutes * 3;
-    return `Deeppro6 watches three ${deeppro5Minutes}-minute candles from the moment Start is pressed (${span} minutes when Start lands on a candle open). BUY when three candles in a row are green or red and each crossed the upper band by any amount, or its high closed within 0.30% of the upper band. SELL when three candles in a row are red or green and each crossed the lower band by any amount, or its low closed within 0.30% of the lower band. A larger cross is the stronger read. If both sides qualify, there is no order. Signals go to Day Order Simulator and Samco, and the shared profit % and stop-loss % close them. A past date does not invent trades.`;
+    return `Deeppro6 watches three ${deeppro5Minutes}-minute candles from the moment Start is pressed (${span} minutes when Start lands on a candle open). BUY when three candles in a row are green or red and each crossed the upper band by any amount, or its high closed within 0.30% of the upper band. SELL when three candles in a row are red or green and each crossed the lower band by any amount, or its low closed within 0.30% of the lower band. A larger cross is the stronger read. If both sides qualify, there is no order. When that window's entries go to Day Order Simulator and Samco, the next three candles start and the results refresh. Profit % and stop-loss % keep closing every open trade. Download the day's XLS for every entry and exit time. A past date does not invent trades.`;
   }
   if (variant === "deeppro3") {
     const windowLabel = deeppro3Lookback === 1 ? "1 minute" : `${deeppro3Lookback} minutes`;
@@ -324,7 +325,7 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
                   : ruleVariant === "deeppro5"
                     ? `Deeppro5 · press Start to watch three ${deeppro5Minutes}m candles`
                     : ruleVariant === "deeppro6"
-                      ? `Deeppro6 · press Start to watch three ${deeppro5Minutes}m candles`
+                      ? `Deeppro6 · press Start. Each three ${deeppro5Minutes}m candles restarts the next three`
                       : undefined
               }
               progressLabel={
@@ -423,6 +424,35 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
           </section>
         )}
 
+        {ruleVariant === "deeppro6" && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={!data || data.entries.length === 0}
+              onClick={() => {
+                if (!data) {
+                  return;
+                }
+                downloadDeeppro6DayReport({
+                  trades: data.entries,
+                  settings: {
+                    date: data.date,
+                    minutes: deeppro5Minutes,
+                    profitPct,
+                    stopLossPct: stopLossPctInput.trim() === "" ? "off" : stopLossPctInput,
+                  },
+                });
+              }}
+              className="cursor-pointer rounded-sm border border-kite-border bg-kite-bg px-2 py-1 text-[11px] font-medium text-kite-text disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Download day's XLS
+            </button>
+            <p className="m-0 text-[11px] text-kite-muted">
+              One sheet for this date, with the time of every entry and exit.
+            </p>
+          </div>
+        )}
+
         <DayScanEntrySignalsTable
           entries={data?.entries ?? []}
           simulatedTimeIst={simulatedTimeIst}
@@ -430,7 +460,7 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
             ruleVariant === "deeppro5"
               ? ` Press Start to watch three ${deeppro5Minutes}m candles from now. A past date does not invent trades.`
               : ruleVariant === "deeppro6"
-                ? ` Press Start to watch three ${deeppro5Minutes}m candles from now. A past date does not invent trades.`
+                ? ` Press Start to watch three ${deeppro5Minutes}m candles from now. Each finished window starts the next three. A past date does not invent trades.`
                 : ruleVariant === "deeppro4"
                 ? " Press Start to watch the sector list for 5 minutes from now. A past date does not invent trades."
                 : undefined
