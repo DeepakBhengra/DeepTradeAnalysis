@@ -317,14 +317,6 @@ function processExits(
   return next;
 }
 
-function canOpenEntry(
-  portfolio: DayOrderPortfolio,
-  entryPrice: number,
-  quantity: number,
-): boolean {
-  return portfolio.cash >= requiredCapital(entryPrice, quantity);
-}
-
 function isEntryPriceInRange(
   entryPrice: number,
   settings: DayOrderRunSettings,
@@ -398,11 +390,6 @@ function processEntries(
     }
 
     if (!isEntryPriceInRange(signal.entryPrice, settings)) {
-      skippedKeys.add(signalKey);
-      continue;
-    }
-
-    if (!canOpenEntry(next, signal.entryPrice, settings.quantity)) {
       skippedKeys.add(signalKey);
       continue;
     }
@@ -516,8 +503,10 @@ function processStopLossExits(
  * Paper book for the signals visible on the current Day Scan Simulator frame.
  * Opens every in-range entry at or before the simulated time, then applies the
  * frame's exits (targets, flips, and the stop-loss overlay). Cash from an
- * earlier exit is released before a later entry. No second stop-loss pass —
- * the frame already contains the stop-loss exit the scan table shows.
+ * earlier exit is released before a later entry. A signal still fills when the
+ * ₹1 crore book is already deployed, so the order list matches the scan.
+ * No second stop-loss pass — the frame already contains the stop-loss exit
+ * the scan table shows.
  */
 export function applyDayOrderVisibleFrame(
   payload: DayScanSimulationPayload,
