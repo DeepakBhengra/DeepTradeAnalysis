@@ -15,6 +15,7 @@ import {
 import {
   DAY_SCAN_LIVE_REFRESH_UNTIL_IST,
   shouldLiveRefreshDayScan,
+  todayIstDateKey,
 } from "../utils/istTime";
 import { Deeppro1ProfitPctSelect } from "../components/Deeppro1ProfitPctSelect";
 import { downloadDeeppro6DayReport } from "../utils/deeppro6DayReport";
@@ -67,7 +68,7 @@ function descriptionForVariant(
   }
   if (variant === "deeppro6") {
     const span = deeppro5Minutes * 3;
-    return `Deeppro6 watches three ${deeppro5Minutes}-minute candles from the moment Start is pressed (${span} minutes when Start lands on a candle open). BUY when three candles in a row are green or red and each crossed the upper band by any amount, or its high closed within 0.30% of the upper band. SELL when three candles in a row are red or green and each crossed the lower band by any amount, or its low closed within 0.30% of the lower band. A larger cross is the stronger read. If both sides qualify, there is no order. When that window's entries go to Day Order Simulator and Samco, the next three candles start and the results refresh. A stock that has just triggered is skipped for the next 15 minutes. Profit % and stop-loss % keep closing every open trade. Download the day's XLS for every entry and exit time. A past date does not invent trades.`;
+    return `Deeppro6 watches three ${deeppro5Minutes}-minute candles from the moment Start is pressed (${span} minutes when Start lands on a candle open). BUY when three candles in a row are green or red and each crossed the upper band by any amount, or its high closed within 0.30% of the upper band. SELL when three candles in a row are red or green and each crossed the lower band by any amount, or its low closed within 0.30% of the lower band. A larger cross is the stronger read. If both sides qualify, there is no order. When that window's entries go to Day Order Simulator and Samco, the next three candles start and the results refresh. A stock that has just triggered is skipped for the next 15 minutes. Profit % and stop-loss % keep closing every open trade. Download the day's XLS for every entry and exit time. A past date replays from 09:15 IST, one candle at a time. The first Start loads that day's candles.`;
   }
   if (variant === "deeppro3") {
     const windowLabel = deeppro3Lookback === 1 ? "1 minute" : `${deeppro3Lookback} minutes`;
@@ -307,7 +308,9 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
               status={status}
               sessionIndex={sessionIndex}
               sessionCandleCount={
-                ruleVariant === "deeppro4" || ruleVariant === "deeppro5" || ruleVariant === "deeppro6"
+                ruleVariant === "deeppro4" ||
+                ruleVariant === "deeppro5" ||
+                (ruleVariant === "deeppro6" && analysisDate === todayIstDateKey())
                   ? 0
                   : sessionCandleCount
               }
@@ -325,16 +328,18 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
                   ? "Deeppro4 · press Start to watch the sector list for 5 minutes"
                   : ruleVariant === "deeppro5"
                     ? `Deeppro5 · press Start to watch three ${deeppro5Minutes}m candles`
-                    : ruleVariant === "deeppro6"
-                      ? `Deeppro6 · press Start. Each three ${deeppro5Minutes}m candles restarts the next three`
-                      : undefined
+                    : ruleVariant === "deeppro6" && analysisDate !== todayIstDateKey()
+                      ? "Deeppro6 · press Start to replay this date from 09:15 IST"
+                      : ruleVariant === "deeppro6"
+                        ? `Deeppro6 · press Start. Each three ${deeppro5Minutes}m candles restarts the next three`
+                        : undefined
               }
               progressLabel={
                 ruleVariant === "deeppro4"
                   ? data?.deeppro4?.note
                   : ruleVariant === "deeppro5"
                     ? data?.deeppro5?.note
-                    : ruleVariant === "deeppro6"
+                    : ruleVariant === "deeppro6" && analysisDate === todayIstDateKey()
                       ? data?.deeppro6?.note
                       : undefined
               }
@@ -373,9 +378,11 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
               ? `Starting the 5-minute Deeppro4 watch for ${analysisDate}…`
               : ruleVariant === "deeppro5"
                 ? `Starting the Deeppro5 ${deeppro5Minutes}m watch for ${analysisDate}…`
-                : ruleVariant === "deeppro6"
+                : ruleVariant === "deeppro6" && analysisDate === todayIstDateKey()
                   ? `Starting the Deeppro6 ${deeppro5Minutes}m watch for ${analysisDate}…`
-                  : `Loading watchlist candles for ${analysisDate}… (${SECTOR_WATCHLIST_SIZE} symbols)`}
+                  : ruleVariant === "deeppro6"
+                    ? `Loading ${deeppro5Minutes}m candles for ${analysisDate} from 09:15 IST…`
+                    : `Loading watchlist candles for ${analysisDate}… (${SECTOR_WATCHLIST_SIZE} symbols)`}
           </section>
         )}
 
@@ -461,8 +468,10 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
           emptyNote={
             ruleVariant === "deeppro5"
               ? ` Press Start to watch three ${deeppro5Minutes}m candles from now. A past date does not invent trades.`
-              : ruleVariant === "deeppro6"
-                ? ` Press Start to watch three ${deeppro5Minutes}m candles from now. Each finished window starts the next three. A past date does not invent trades.`
+              : ruleVariant === "deeppro6" && analysisDate !== todayIstDateKey()
+                ? ` Press Start to replay this date from 09:15 IST. Each three ${deeppro5Minutes}m candles is a window.`
+                : ruleVariant === "deeppro6"
+                ? ` Press Start to watch three ${deeppro5Minutes}m candles from now. Each finished window starts the next three.`
                 : ruleVariant === "deeppro4"
                 ? " Press Start to watch the sector list for 5 minutes from now. A past date does not invent trades."
                 : undefined

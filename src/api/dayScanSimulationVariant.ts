@@ -6,6 +6,7 @@ import {
 import type { DayScanStrategy } from "../types.js";
 import { SECTOR_WATCHLIST, type SectorWatchlistEntry } from "../symbols/sectorWatchlist.js";
 import { parseDeeppro3LookbackMinutes } from "../rules/deeppro3Decision.js";
+import type { Deeppro5Minutes } from "../rules/deeppro5Decision.js";
 import type { ChartInterval } from "../utils/chartInterval.js";
 import { chartIntervalForDeepproCrossRule } from "../utils/chartInterval.js";
 
@@ -163,6 +164,19 @@ export function chartIntervalForSimulationVariant(
     return "15m";
   }
   return "15m";
+}
+
+/** Past-date Deeppro6 replays the candle size selected on the page. */
+export function chartIntervalForDeeppro6Minutes(
+  minutes: Deeppro5Minutes,
+): ChartInterval {
+  if (minutes === 15) {
+    return "15m";
+  }
+  if (minutes === 10) {
+    return "10m";
+  }
+  return "5m";
 }
 
 /** Frame-cache key. Deeppro3 windows do not share a frame. */

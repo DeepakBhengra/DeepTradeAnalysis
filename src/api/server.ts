@@ -112,6 +112,7 @@ import {
 } from "../rules/favourableSymbolRule.js";
 import {
   buildDayScanSimulationPayload,
+  buildDeeppro6PastDayScanPayload,
 } from "./buildDayScanSimulationPayload.js";
 import {
   buildDeeppro4DayScanPayload,
@@ -1125,6 +1126,15 @@ app.get("/api/backtest/deeppro6/day-scan", disableSocketTimeout, async (req, res
       req.query.action === "start" || req.query.action === "stop"
         ? req.query.action
         : "read";
+    if (dateParam !== getIstTimeParts(new Date()).dateKey) {
+      const payload = await buildDeeppro6PastDayScanPayload({
+        date: dateParam,
+        minutes: minutesParam,
+        cache: dayScanSimulationCache,
+      });
+      res.json(payload);
+      return;
+    }
     const payload = buildDeeppro6DayScanPayload({
       date: dateParam,
       minutes: minutesParam,

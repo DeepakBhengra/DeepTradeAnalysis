@@ -532,10 +532,11 @@ export async function fetchPnbCandles(
   if (
     options.historicalInterval == null &&
     interval !== "15m" &&
+    interval !== "10m" &&
     interval !== "5m" &&
     interval !== "1m"
   ) {
-    throw new Error("Only 1m, 5m, and 15m intervals are supported");
+    throw new Error("Only 1m, 5m, 10m, and 15m intervals are supported");
   }
 
   const kite = getKiteClient();

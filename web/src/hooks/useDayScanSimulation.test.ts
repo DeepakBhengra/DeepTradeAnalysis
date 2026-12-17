@@ -537,7 +537,34 @@ describe("useDayScanSimulation", () => {
     expect(localStorage.getItem(DAY_SCAN_SIMULATION_SESSION_KEY)).toBeNull();
   });
 
+  it("plays a past Deeppro6 date from the 09:15 candle", async () => {
+    vi.setSystemTime(new Date("2026-12-17T08:00:00.000Z"));
+    fetchDayScanSimulationMock.mockImplementation(async (_date, index) =>
+      makePayload(index, 4, "2026-12-16"),
+    );
+    const { result } = renderHook(() =>
+      useDayScanSimulation("2026-12-16", "deeppro6"),
+    );
+
+    await act(async () => {
+      result.current.start();
+    });
+
+    await waitFor(() => {
+      expect(result.current.status).toBe("playing");
+    });
+    expect(result.current.simulatedTimeIst).toBe("09:15");
+    expect(fetchDayScanSimulationMock).toHaveBeenCalledWith(
+      "2026-12-16",
+      0,
+      "deeppro6",
+      { minutes: 5 },
+    );
+    expect(fetchDayScanSimulationMock.mock.calls[0]?.[3]).not.toHaveProperty("watch");
+  });
+
   it("refreshSession re-reads Deeppro6 without opening a new window", async () => {
+    vi.setSystemTime(new Date("2026-12-17T08:00:00.000Z"));
     const frame = {
       ...makePayload(0, 1, "2026-12-17"),
       entries: [{ tradingSymbol: "HDFCBANK", side: "BUY" }],
