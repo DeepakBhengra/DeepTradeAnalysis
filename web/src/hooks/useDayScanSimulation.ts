@@ -19,6 +19,7 @@ import {
 import {
   msUntilNextBarIst,
   shouldLiveRefreshDayScan,
+  todayIstDateKey,
 } from "../utils/istTime";
 
 export const SIMULATION_INTERVAL_MS = 10_000;
@@ -61,7 +62,10 @@ interface FetchOptions {
 
 export const DEEPPRO4_POLL_MS = 3_000;
 
-function isLiveBookVariant(variant: DayScanSimulationVariant): boolean {
+function isLiveBookVariant(variant: DayScanSimulationVariant, date: string): boolean {
+  if (variant === "deeppro6" && date !== todayIstDateKey()) {
+    return false;
+  }
   return variant === "deeppro4" || variant === "deeppro5" || variant === "deeppro6";
 }
 
@@ -365,7 +369,7 @@ export function useDayScanSimulation(
         return;
       }
 
-      if (isLiveBookVariant(variantRef.current)) {
+      if (isLiveBookVariant(variantRef.current, analysisDateRef.current)) {
         if (statusRef.current === "paused") {
           setStatus("playing");
           statusRef.current = "playing";
@@ -520,7 +524,7 @@ export function useDayScanSimulation(
       setLoading(true);
       const payload = await fetchAtIndex(
         0,
-        isLiveBookVariant(variantRef.current)
+        isLiveBookVariant(variantRef.current, analysisDateRef.current)
           ? {
               watch: "stop",
               ...(variantRef.current === "deeppro5" || variantRef.current === "deeppro6"
@@ -548,7 +552,7 @@ export function useDayScanSimulation(
    * Force-refreshes candles so the session can grow mid-day.
    */
   const reloadLatest = useCallback(() => {
-    if (isLiveBookVariant(variantRef.current)) {
+    if (isLiveBookVariant(variantRef.current, analysisDateRef.current)) {
       return;
     }
     void (async () => {
@@ -696,7 +700,7 @@ export function useDayScanSimulation(
         return;
       }
       if (saved.status === "playing") {
-        if (isLiveBookVariant(variantRef.current)) {
+        if (isLiveBookVariant(variantRef.current, analysisDateRef.current)) {
           startDeeppro4Poll();
         } else {
           startTimer();
@@ -725,7 +729,7 @@ export function useDayScanSimulation(
   }, [fetchAtIndex]);
 
   const refreshSession = useCallback(() => {
-    if (!isLiveBookVariant(variantRef.current)) {
+    if (!isLiveBookVariant(variantRef.current, analysisDateRef.current)) {
       reloadLatest();
       return;
     }

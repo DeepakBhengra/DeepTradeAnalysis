@@ -38,6 +38,8 @@ import type {
   DayScanSimulationSummary,
   DayScanStrategy,
   DeepakDayScanError,
+  DeepakDayScanPayload,
+  DeepakDayScanSummary,
   DeepakTradeSignal,
 } from "../types.js";
 import { formatIstTime, getIstTimeParts, isValidAnalysisDate } from "../utils/marketTime.js";
@@ -52,7 +54,13 @@ import {
 import type { ChartInterval } from "../utils/chartInterval.js";
 import { readDeeppro4Simulation } from "./deeppro4Watch.js";
 import { readDeeppro5Simulation, readDeeppro6Simulation } from "./deeppro5Watch.js";
+import { replayDeeppro6Entries } from "../rules/deeppro6Replay.js";
 import {
+  parseDeeppro5Minutes,
+  type Deeppro5Minutes,
+} from "../rules/deeppro5Decision.js";
+import {
+  chartIntervalForDeeppro6Minutes,
   chartIntervalForSimulationVariant,
   simulationCacheVariant,
   dayScanStrategyForVariant,
@@ -250,6 +258,12 @@ function evaluateSymbolAtIndex(
   variant: DayScanSimulationVariant,
   interval: ChartInterval,
   lookbackMinutes: Deeppro3LookbackMinutes,
+  deeppro6?: {
+    minutes: Deeppro5Minutes;
+    profitPct: number;
+    stopLossPct: number | null;
+    simulatedTimeIst: string;
+  },
 ): { signals: DayScanSimulationSignal[]; error: DeepakDayScanError | null } {
   const candles = cache.getCandles(date, entry.tradingSymbol, interval);
   const fetchError = cache.getSymbolError(date, entry.tradingSymbol, interval);
@@ -307,6 +321,26 @@ function evaluateSymbolAtIndex(
 
   const signals: DayScanSimulationSignal[] = [];
 
+  if (variant === "deeppro6") {
+    if (!deeppro6) {
+      return { signals: [], error: null };
+    }
+    return {
+      signals: replayDeeppro6Entries({
+        date,
+        snapshots,
+        minutes: deeppro6.minutes,
+        profitPct: deeppro6.profitPct,
+        stopLossPct: deeppro6.stopLossPct,
+        simulatedTimeIst: deeppro6.simulatedTimeIst,
+        symbol: dashboardSymbol.symbol,
+        tradingSymbol: entry.tradingSymbol,
+        sector: entry.sector,
+      }),
+      error: null,
+    };
+  }
+
   if (variant === "all") {
     appendDecisionSignals(
       signals,
@@ -353,8 +387,13 @@ async function computeDayScanSimulationFrame(input: {
   variant: DayScanSimulationVariant;
   interval: ChartInterval;
   lookbackMinutes: Deeppro3LookbackMinutes;
+  deeppro6?: {
+    minutes: Deeppro5Minutes;
+    profitPct: number;
+    stopLossPct: number | null;
+  };
 }): Promise<DayScanSimulationPayload> {
-  const { date, sessionIndex, cache, variant, interval, lookbackMinutes } = input;
+  const { date, sessionIndex, cache, variant, interval, lookbackMinutes, deeppro6 } = input;
   const sessionCandleCount = cache.getSessionCandleCount(date, interval);
   const watchlist = watchlistForSimulationVariant(variant);
 
@@ -378,6 +417,9 @@ async function computeDayScanSimulationFrame(input: {
           variant,
           interval,
           lookbackMinutes,
+          deeppro6
+            ? { ...deeppro6, simulatedTimeIst }
+            : undefined,
         ),
       ),
     ),
@@ -433,7 +475,7 @@ async function computeDayScanSimulationFrame(input: {
 
   const marks: DayScanSimulationMark[] = [];
   for (const entry of watchlist) {
-    const candles = cache.getCandles(date, entry.tradingSymbol);
+    const candles = cache.getCandles(date, entry.tradingSymbol, interval);
     if (!candles || candles.length === 0) {
       continue;
     }
@@ -493,12 +535,14 @@ export async function buildDayScanSimulationPayload(input: {
   }
 
   const variant = parseDayScanSimulationVariant(input.variant);
+  const todayKey = getIstTimeParts(new Date()).dateKey;
+  const deeppro6Replay = variant === "deeppro6" && input.date !== todayKey;
   if (variant === "deeppro4") {
     const action =
       input.watch === "stop" ? "stop" : input.watch === "start" || input.refresh ? "start" : "read";
     return readDeeppro4Simulation({ date: input.date, action });
   }
-  if (variant === "deeppro5" || variant === "deeppro6") {
+  if ((variant === "deeppro5" || variant === "deeppro6") && !deeppro6Replay) {
     const action =
       input.watch === "stop" ? "stop" : input.watch === "start" || input.refresh ? "start" : "read";
     const read = variant === "deeppro6" ? readDeeppro6Simulation : readDeeppro5Simulation;
@@ -508,9 +552,19 @@ export async function buildDayScanSimulationPayload(input: {
       minutes: input.minutes,
     });
   }
-  const interval = chartIntervalForSimulationVariant(variant);
   const lookbackMinutes = parseDeeppro3LookbackMinutes(input.lookbackMinutes);
-  const cacheVariant = simulationCacheVariant(variant, lookbackMinutes);
+  const deeppro6Minutes = parseDeeppro5Minutes(input.minutes);
+  const profitPct = getSamcoProfitPct();
+  const stopLossPct = getSamcoStopLossPct();
+  const deeppro6 = deeppro6Replay
+    ? { minutes: deeppro6Minutes, profitPct, stopLossPct }
+    : undefined;
+  const interval = deeppro6Replay
+    ? chartIntervalForDeeppro6Minutes(deeppro6Minutes)
+    : chartIntervalForSimulationVariant(variant);
+  const cacheVariant = deeppro6Replay
+    ? `deeppro6:${deeppro6Minutes}:${profitPct}:${stopLossPct ?? "off"}`
+    : simulationCacheVariant(variant, lookbackMinutes);
 
   await input.cache.prefetch(input.date, {
     force: input.refresh === true,
@@ -553,6 +607,7 @@ export async function buildDayScanSimulationPayload(input: {
         variant,
         interval,
         lookbackMinutes,
+        deeppro6,
       }),
   );
 
@@ -566,6 +621,7 @@ export async function buildDayScanSimulationPayload(input: {
         variant,
         interval,
         lookbackMinutes,
+        deeppro6,
       }),
     );
   }
@@ -576,6 +632,74 @@ export async function buildDayScanSimulationPayload(input: {
     payload,
     getSamcoStopLossPct(),
   );
+}
+
+/** Full past-date Deeppro6 day, read from the 09:15 candle through the close. */
+export async function buildDeeppro6PastDayScanPayload(input: {
+  date: string;
+  minutes?: number | string | null;
+  cache: DayScanSimulationCache;
+}): Promise<DeepakDayScanPayload> {
+  const opened = await buildDayScanSimulationPayload({
+    date: input.date,
+    sessionIndex: 0,
+    cache: input.cache,
+    variant: "deeppro6",
+    minutes: input.minutes,
+  });
+  const lastIndex = Math.max(0, opened.simulation.sessionCandleCount - 1);
+  const frame =
+    lastIndex === 0
+      ? opened
+      : await buildDayScanSimulationPayload({
+          date: input.date,
+          sessionIndex: lastIndex,
+          cache: input.cache,
+          variant: "deeppro6",
+          minutes: input.minutes,
+        });
+  const minutes = parseDeeppro5Minutes(input.minutes);
+  const trades = frame.entries;
+  const profits = trades
+    .map((trade) => trade.profit)
+    .filter((profit): profit is number => profit != null);
+  const summary: DeepakDayScanSummary = {
+    stocksScanned: frame.summary.stocksScanned,
+    stocksWithSignals: frame.summary.stocksWithSignals,
+    totalSignals: trades.length,
+    buyCount: frame.summary.buyCount,
+    sellCount: frame.summary.sellCount,
+    targetsHit: frame.summary.targetsHit,
+    targetsMissed: trades.filter(
+      (trade) => trade.exitTimeIst != null && !trade.targetHit,
+    ).length,
+    avgProfit:
+      profits.length > 0
+        ? profits.reduce((sum, profit) => sum + profit, 0) / profits.length
+        : null,
+    errorCount: frame.errors.length,
+    stopsHit: frame.summary.stopsHit,
+  };
+  return {
+    date: input.date,
+    trades,
+    errors: frame.errors,
+    summary,
+    runAt: new Date().toISOString(),
+    deeppro6: {
+      phase: "historical",
+      elapsedMs: 0,
+      windowMs: minutes * 3 * 60 * 1000,
+      minutes,
+      symbolCount: frame.summary.stocksScanned,
+      sampledSymbols: frame.summary.stocksScanned,
+      symbols: [],
+      sampledNames: [],
+      readingSymbols: [],
+      activity: "candles",
+      note: `Replayed from 09:15 IST through ${frame.simulation.simulatedTimeIst}. ${trades.length} entries.`,
+    },
+  };
 }
 
 export function validateDayScanSimulationDate(date: string): string | null {

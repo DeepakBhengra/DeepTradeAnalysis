@@ -18,7 +18,10 @@ import {
   type Deeppro5Minutes,
   type Deeppro5Touch,
 } from "../rules/deeppro5Decision.js";
-import { evaluateDeeppro6 } from "../rules/deeppro6Decision.js";
+import {
+  DEEPPRO6_REPEAT_COOLDOWN_MS,
+  evaluateDeeppro6,
+} from "../rules/deeppro6Decision.js";
 import { getSamcoProfitPct, getSamcoStopLossPct } from "../samco/samcoRuntimeSettings.js";
 import {
   SECTOR_WATCHLIST,
@@ -48,7 +51,6 @@ const DEEPPRO5_MAX_SAMPLES = 4_000;
 const DEEPPRO6_MAX_SAMPLES = 12_000;
 const SESSION_CLOSE_MINUTE = 15 * 60 + 30;
 /** A stock that just triggered stays out of the next Deeppro6 entries for 15 minutes. */
-const DEEPPRO6_REPEAT_COOLDOWN_MS = 15 * 60 * 1000;
 const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
 const CANDLE_FETCH_LIMIT = 4;
 const CANDLE_ATTEMPTS = 3;
@@ -918,7 +920,7 @@ export function readDeeppro6Simulation(input: {
     "deeppro6",
     input,
     "Press Start to watch the sector list. Each three candles can send entries, then the next three start. Three green or red candles at the upper band are a BUY. Three red or green candles at the lower band are a SELL. Profit % and stop-loss % close each trade.",
-    "Deeppro6 reads today's candles from the moment Start is pressed. Choose today's date and press Start.",
+    "Deeppro6 replays a past date from 09:15 IST. Choose that date and press Start.",
   );
 }
 
@@ -1053,6 +1055,6 @@ export function buildDeeppro6DayScanPayload(input: {
     input,
     (minutes) =>
       `Click Run Scan to watch the sector list. After each three ${minutes}-minute candles, entries go out and the next three start. Three green or red candles at the upper band are a BUY. Three red or green candles at the lower band are a SELL. Profit % and stop-loss % close each trade.`,
-    "Deeppro6 reads today's candles from the moment Run Scan starts. Choose today's date and click Run Scan.",
+    "Deeppro6 replays a past date from 09:15 IST. Choose that date and click Run Scan.",
   );
 }

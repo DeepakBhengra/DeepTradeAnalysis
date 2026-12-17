@@ -22,6 +22,9 @@ import {
 
 export const DEEPPRO6_RUN_LENGTH = DEEPPRO5_RUN_LENGTH;
 
+/** Same stock, either side, stays out until this long after its entry time. */
+export const DEEPPRO6_REPEAT_COOLDOWN_MS = 15 * 60 * 1000;
+
 export interface Deeppro6Decision {
   side: "BUY" | "SELL" | null;
   upperRun: boolean;
