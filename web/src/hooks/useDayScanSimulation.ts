@@ -46,6 +46,8 @@ interface UseDayScanSimulationResult {
   reloadLatest: () => void;
   /** Re-fetch the candle currently on screen (stop-loss / profit changes). */
   refetchCurrent: () => void;
+  /** Reload the frame on screen and keep the live watch running. */
+  refreshSession: () => void;
 }
 
 interface FetchOptions {
@@ -722,6 +724,41 @@ export function useDayScanSimulation(
     void fetchAtIndex(sessionIndexRef.current);
   }, [fetchAtIndex]);
 
+  const refreshSession = useCallback(() => {
+    if (!isLiveBookVariant(variantRef.current)) {
+      reloadLatest();
+      return;
+    }
+    void (async () => {
+      setLoading(true);
+      setError(null);
+      const payload = await fetchAtIndex(0);
+      setLoading(false);
+      if (!payload) {
+        return;
+      }
+      const phase = liveBookPhase(payload);
+      if (phase === "historical") {
+        clearTimer();
+        setStatus("complete");
+        statusRef.current = "complete";
+        return;
+      }
+      if (statusRef.current === "paused") {
+        return;
+      }
+      if (
+        statusRef.current === "playing" ||
+        phase === "collecting" ||
+        phase === "signaled"
+      ) {
+        setStatus("playing");
+        statusRef.current = "playing";
+        startDeeppro4Poll();
+      }
+    })();
+  }, [clearTimer, fetchAtIndex, reloadLatest, startDeeppro4Poll]);
+
   return {
     data,
     loading,
@@ -735,5 +772,6 @@ export function useDayScanSimulation(
     stop,
     reloadLatest,
     refetchCurrent,
+    refreshSession,
   };
 }

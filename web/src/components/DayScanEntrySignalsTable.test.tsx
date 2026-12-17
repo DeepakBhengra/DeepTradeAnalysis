@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { DayScanEntrySignalsTable } from "./DayScanEntrySignalsTable";
@@ -40,5 +40,32 @@ describe("DayScanEntrySignalsTable", () => {
     expect(screen.getByText("13:30")).toBeTruthy();
     expect(screen.getByText("1040.25")).toBeTruthy();
     expect(screen.getByText("SELL")).toBeTruthy();
+  });
+
+  it("filters rows by the selected column", () => {
+    const other: DayScanSimulationSignal = {
+      ...sampleEntry,
+      tradingSymbol: "HDFCBANK",
+      symbol: "NSE:HDFCBANK",
+      side: "BUY",
+      sector: "Bank",
+      entryTimeIst: "12:44",
+    };
+    render(
+      <DayScanEntrySignalsTable
+        entries={[sampleEntry, other]}
+        simulatedTimeIst={null}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Contains"), { target: { value: "hdfc" } });
+    expect(screen.getByText("HDFCBANK")).toBeTruthy();
+    expect(screen.queryByText("RELIANCE")).toBeNull();
+    expect(screen.getByText("Showing 1 of 2")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Filter column"), { target: { value: "side" } });
+    fireEvent.change(screen.getByLabelText("Contains"), { target: { value: "sell" } });
+    expect(screen.getByText("RELIANCE")).toBeTruthy();
+    expect(screen.queryByText("HDFCBANK")).toBeNull();
   });
 });

@@ -112,6 +112,7 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
     pause,
     stop,
     reloadLatest,
+    refreshSession,
     deeppro3Lookback,
     setDeeppro3Lookback,
     deeppro5Minutes,
@@ -340,6 +341,7 @@ export function DayScanSimulatorWidget({ isActive }: DayScanSimulatorWidgetProps
               onStart={start}
               onPause={pause}
               onStop={stop}
+              onRefresh={refreshSession}
             />
           </div>
           <p className="m-0 mt-2 text-xs text-kite-muted">
