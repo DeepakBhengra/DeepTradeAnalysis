@@ -1,7 +1,7 @@
 /**
  * Past-date Deeppro6. The session is the stored candles from 09:15 IST.
  * Each window is the next three candles of the selected size. A stock that
- * has just triggered stays out for 15 minutes. Profit % and stop-loss % close
+ * has just triggered stays out through the next 15 minutes. Profit % and stop-loss % close
  * the trade on a later candle.
  */
 
@@ -168,7 +168,7 @@ export function replayDeeppro6Entries(input: {
     }
     if (
       lastEntryMs != null &&
-      entryAtMs - lastEntryMs < DEEPPRO6_REPEAT_COOLDOWN_MS
+      entryAtMs - lastEntryMs <= DEEPPRO6_REPEAT_COOLDOWN_MS
     ) {
       continue;
     }

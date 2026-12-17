@@ -64,8 +64,17 @@ describe("replayDeeppro6Entries", () => {
     expect(ready[0]?.exitTimeIst).toBeNull();
   });
 
-  it("keeps the next window when its entry is exactly 15 minutes later", () => {
-    const snapshots = [
+  it("skips the same stock at exactly 15 minutes and allows it after that", () => {
+    const base = {
+      date: DATE,
+      minutes: 5 as const,
+      profitPct: 0.5,
+      stopLossPct: null,
+      symbol: "COFORGE",
+      tradingSymbol: "COFORGE",
+      sector: "IT",
+    };
+    const through0940 = [
       upper("09:15"),
       upper("09:20"),
       upper("09:25"),
@@ -73,18 +82,69 @@ describe("replayDeeppro6Entries", () => {
       upper("09:35"),
       upper("09:40"),
     ];
+    const blocked = replayDeeppro6Entries({
+      ...base,
+      snapshots: through0940,
+      simulatedTimeIst: "09:40",
+    });
+    expect(blocked.map((entry) => entry.entryTimeIst)).toEqual(["09:25"]);
+
+    const through0955 = [
+      ...through0940,
+      upper("09:45"),
+      upper("09:50"),
+      upper("09:55"),
+    ];
+    const later = replayDeeppro6Entries({
+      ...base,
+      snapshots: through0955,
+      simulatedTimeIst: "09:55",
+    });
+    expect(later.map((entry) => entry.entryTimeIst)).toEqual(["09:25", "09:55"]);
+  });
+
+  it("does not repeat a 09:40 entry with another side at 09:55", () => {
+    const snapshots = [
+      bar(
+        "09:15",
+        { open: 100, high: 104, low: 99.5, close: 100 },
+        { upper: 102, lower: 98 },
+      ),
+      upper("09:20"),
+      upper("09:25"),
+      upper("09:30"),
+      upper("09:35"),
+      upper("09:40"),
+      bar(
+        "09:45",
+        { open: 100, high: 100.4, low: 96, close: 98 },
+        { upper: 102, lower: 97.5 },
+      ),
+      bar(
+        "09:50",
+        { open: 100, high: 100.4, low: 96, close: 98 },
+        { upper: 102, lower: 97.5 },
+      ),
+      bar(
+        "09:55",
+        { open: 100, high: 100.4, low: 96, close: 98 },
+        { upper: 102, lower: 97.5 },
+      ),
+    ];
     const entries = replayDeeppro6Entries({
       date: DATE,
       snapshots,
       minutes: 5,
       profitPct: 0.5,
       stopLossPct: null,
-      simulatedTimeIst: "09:40",
-      symbol: "INFY",
-      tradingSymbol: "INFY",
+      simulatedTimeIst: "09:55",
+      symbol: "COFORGE",
+      tradingSymbol: "COFORGE",
       sector: "IT",
     });
-    expect(entries.map((entry) => entry.entryTimeIst)).toEqual(["09:25", "09:40"]);
+    expect(entries.map((entry) => `${entry.entryTimeIst} ${entry.side}`)).toEqual([
+      "09:40 BUY",
+    ]);
   });
 
   it("does not trade a window that includes a doji", () => {

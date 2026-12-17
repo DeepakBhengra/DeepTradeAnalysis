@@ -22,7 +22,10 @@ import {
 
 export const DEEPPRO6_RUN_LENGTH = DEEPPRO5_RUN_LENGTH;
 
-/** Same stock, either side, stays out until this long after its entry time. */
+/**
+ * Same stock, either side, stays out through this long after its entry time.
+ * An entry at 09:40 does not fire again at 09:55.
+ */
 export const DEEPPRO6_REPEAT_COOLDOWN_MS = 15 * 60 * 1000;
 
 export interface Deeppro6Decision {

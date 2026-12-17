@@ -50,7 +50,7 @@ const DEEPPRO5_MAX_SAMPLES = 4_000;
 /** A full session of 3-second quotes, so an earlier window can still hit its exit. */
 const DEEPPRO6_MAX_SAMPLES = 12_000;
 const SESSION_CLOSE_MINUTE = 15 * 60 + 30;
-/** A stock that just triggered stays out of the next Deeppro6 entries for 15 minutes. */
+/** A stock that just triggered stays out of Deeppro6 entries through the next 15 minutes. */
 const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
 const CANDLE_FETCH_LIMIT = 4;
 const CANDLE_ATTEMPTS = 3;
@@ -462,7 +462,7 @@ export function createDeeppro5Watch(input: {
       if (
         rule === "deeppro6" &&
         book.signals.some(
-          (signal) => last.atMs - signal.entryAtMs < DEEPPRO6_REPEAT_COOLDOWN_MS,
+          (signal) => last.atMs - signal.entryAtMs <= DEEPPRO6_REPEAT_COOLDOWN_MS,
         )
       ) {
         continue;
