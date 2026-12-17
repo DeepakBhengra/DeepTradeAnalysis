@@ -15,6 +15,7 @@ interface SimulationControlsProps {
   onStart: () => void;
   onPause: () => void;
   onStop: () => void;
+  onRefresh?: () => void;
 }
 
 export function SimulationControls({
@@ -29,6 +30,7 @@ export function SimulationControls({
   onStart,
   onPause,
   onStop,
+  onRefresh,
 }: SimulationControlsProps) {
   const isPlaying = status === "playing";
   const isWaiting = status === "waiting";
@@ -78,6 +80,17 @@ export function SimulationControls({
       >
         Stop
       </button>
+      {onRefresh && (
+        <button
+          type="button"
+          className="cursor-pointer rounded-sm border border-kite-border bg-kite-surface px-2.5 py-1 text-xs text-kite-text hover:bg-kite-surface disabled:cursor-not-allowed disabled:opacity-50"
+          onClick={onRefresh}
+          disabled={loading}
+          title="Reload this page and the current session"
+        >
+          Refresh
+        </button>
+      )}
       <span className="text-xs text-kite-muted">{progressText}</span>
       {sessionCandleCount > 0 && (
         <div className="h-1.5 w-32 overflow-hidden rounded-full bg-kite-surface">

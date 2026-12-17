@@ -98,6 +98,7 @@ export interface DayScanSimulationContextValue {
   pause: () => void;
   stop: () => void;
   reloadLatest: () => void;
+  refreshSession: () => void;
 }
 
 const DayScanSimulationContext = createContext<DayScanSimulationContextValue | null>(
@@ -246,6 +247,7 @@ export function DayScanSimulationProvider({ children }: { children: ReactNode })
     pause: simulation.pause,
     stop: simulation.stop,
     reloadLatest: simulation.reloadLatest,
+    refreshSession: simulation.refreshSession,
   };
 
   return (
