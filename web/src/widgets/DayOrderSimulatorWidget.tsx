@@ -311,12 +311,13 @@ export function DayOrderSimulatorWidget({ isActive }: DayOrderSimulatorWidgetPro
           )}
 
           <p className="m-0 mt-2 text-xs text-kite-muted">
-            Paper-trades the entry and exit signals currently shown on Day Scan Simulator,
-            with ₹1,00,00,000 capital. Date, rule, entry range, profit %, stop-loss, and
-            quantity are the same values as Day Scan Simulator and Samco Trading. The stock
-            list is the only filter that stays on this screen; leave it blank to take every
-            signal in range. Fills follow the scan frame, including earlier candles and
-            stop-loss exits already on that frame.
+            Paper-trades every entry and exit currently shown on Day Scan Simulator.
+            ₹1,00,00,000 is the P&amp;L base. A signal in range still fills when that cash
+            is already deployed, so this order list matches the scan. Date, rule, entry
+            range, profit %, stop-loss, and quantity are the same values as Day Scan
+            Simulator and Samco Trading. The stock list is the only filter that stays on
+            this screen; leave it blank to take every signal in range. Fills follow the
+            scan frame, including earlier candles and stop-loss exits already on that frame.
           </p>
           {sharedSyncNote && (
             <p className="m-0 mt-1 text-[11px] text-kite-muted">{sharedSyncNote}</p>

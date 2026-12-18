@@ -217,7 +217,58 @@ describe("dayOrderEngine", () => {
     expect(at1015.openPositions[0].tradingSymbol).toBe("TCS");
   });
 
-  it("does not retry a missed entry after cash is freed", () => {
+  it("fills a same-candle scan entry even when the ₹1 crore book is already deployed", () => {
+    const settings = {
+      quantity: 1000,
+      minEntryPrice: 0,
+      maxEntryPrice: 3000,
+      stopLossPct: null,
+      tradingSymbols: [],
+    };
+    const rows: Array<[string, "BUY" | "SELL", number]> = [
+      ["COFORGE", "SELL", 2268.1],
+      ["MPHASIS", "SELL", 2486.6],
+      ["TCS", "SELL", 2602.7],
+      ["LUPIN", "SELL", 2095],
+      ["HINDUNILVR", "BUY", 2182.9],
+      ["ADANIENT", "BUY", 2466.5],
+      ["ASIANPAINT", "SELL", 2612],
+    ];
+    const entries = rows.map(([tradingSymbol, side, entryPrice]) =>
+      makeSignal({
+        strategy: "deeppro6",
+        tradingSymbol,
+        symbol: tradingSymbol,
+        side,
+        entryPrice,
+        entryTimeIst: "09:25",
+        scenarioKey: side === "BUY" ? "deeppro6 buy 5m" : "deeppro6 sell 5m",
+      }),
+    );
+
+    const portfolio = applyDayOrderVisibleFrame(
+      makePayload(entries, [], 2, "09:25"),
+      settings,
+    );
+
+    expect(portfolio.fills.map((fill) => fill.tradingSymbol)).toEqual(
+      rows.map(([tradingSymbol]) => tradingSymbol),
+    );
+    expect(portfolio.fills.find((fill) => fill.tradingSymbol === "ADANIENT")).toMatchObject({
+      kind: "entry",
+      side: "BUY",
+      price: 2466.5,
+      timeIst: "09:25",
+      quantity: 1000,
+    });
+    expect(portfolio.fills.find((fill) => fill.tradingSymbol === "LUPIN")?.timeIst).toBe(
+      "09:25",
+    );
+    expect(portfolio.cash).toBeLessThan(0);
+    expect(portfolio.skippedEntryKeys).toEqual([]);
+  });
+
+  it("still fills a later entry when earlier trades have used the cash", () => {
     const first = makeSignal({
       tradingSymbol: "RELIANCE",
       entryPrice: 1900,
@@ -230,27 +281,24 @@ describe("dayOrderEngine", () => {
     });
     const firstExit = makeExit(first, { exitTimeIst: "10:00", exitPrice: 1910 });
 
-    // Cap cash so only one max-price entry fits (independent of ₹1cr default).
     const limitedCash = {
       ...createInitialDayOrderPortfolio(),
       cash: 200_000,
     };
 
-    const at0930 = processDayOrderTick(
-      limitedCash,
-      makePayload([first, second], [], 0, "09:30"),
-    );
     const at0945 = processDayOrderTick(
-      at0930,
+      processDayOrderTick(limitedCash, makePayload([first, second], [], 0, "09:30")),
       makePayload([first, second], [], 1, "09:45"),
     );
-    expect(at0945.skippedEntryKeys).toContain(entrySignalKey(second));
+    expect(at0945.fills.some((fill) => fill.tradingSymbol === "TCS" && fill.timeIst === "09:45")).toBe(
+      true,
+    );
 
     const at1000 = processDayOrderTick(
       at0945,
       makePayload([first, second], [firstExit], 2, "10:00"),
     );
-    expect(at1000.fills.some((fill) => fill.tradingSymbol === "TCS")).toBe(false);
+    expect(at1000.openPositions.map((position) => position.tradingSymbol)).toEqual(["TCS"]);
   });
 
   it("skips entries above max price and marks them missed", () => {
